@@ -9,9 +9,9 @@ explained.
 **Simulated trades only. The system never places real orders and never
 gives investment advice.**
 
-Build status: Stage 0 (data) and Stage 1 (setup) complete — see
-`STAGE0_REPORT.md` and `BUILD_REPORT_STAGE0_1.md`. Later stages follow
-the roadmap one at a time.
+Build status: Stages 0–5 complete (data, setup, ingestion, risk
+maths, policy engine, API) — see the `BUILD_REPORT_STAGE*.md` files
+and `STAGE0_REPORT.md`. Stage 6 (frontend screens) follows.
 
 ## Data
 
@@ -37,6 +37,37 @@ uvicorn app.main:app --reload --port 8000
 Configuration is via environment variables (see `.env.example`):
 `DATABASE_URL` (default: SQLite file at `data/psx_riskguard.db`),
 `CORS_ORIGINS`, `APP_ENV`, `APP_NAME`. No secrets in code.
+
+## API (Stage 5)
+
+Interactive docs: http://localhost:8000/docs (OpenAPI). All endpoints
+operate on the single demo portfolio (the MVP has one demo user;
+authentication is skipped — roadmap section 10). Every number is a
+fraction, not a percentage.
+
+| Endpoint | Function |
+|---|---|
+| `GET /health` | Liveness |
+| `GET /api/market/stocks` | Stocks with sector and last close |
+| `GET /api/market/{symbol}` | Price history (`?start=` / `?end=` ISO dates, inclusive; defaults: full range) |
+| `GET /api/portfolio` | Holdings, cash, exposures, sector allocation |
+| `POST /api/portfolio/holdings` | Add or edit a holding: sets its quantity (0 removes it). A portfolio edit, not a trade — it does not move cash and creates no decision |
+| `GET /api/risk/portfolio` | Full Stage 3 risk report |
+| `GET /api/policies` | Current policy and version history |
+| `POST /api/policies` | Create/update a policy — always a NEW version, validated to fractions in [0, 1]; `max_var_95` / `max_drawdown` may be null (rule disabled) |
+| `POST /api/trades/evaluate` | Evaluate `{symbol, side, quantity}` or `{symbol, side, value}` at the latest close; stores the decision and returns the per-rule result |
+| `GET /api/trades/history` | Stored decisions, most recent first (`?limit=`) |
+| `GET /api/trades/{id}/verify` | Re-run a stored decision: `match` / `mismatch` |
+
+Errors use one JSON shape everywhere, including validation errors:
+`{"error": {"code": "...", "message": "..."}}` (validation errors add
+a `details` list). CORS is enabled for the frontend dev origin
+(`http://localhost:5173`, configurable via `CORS_ORIGINS`).
+
+The Tier 2 endpoints (`POST /api/risk/stress-test`,
+`GET /api/ml/volatility/{symbol}`, `GET /api/ml/anomalies/{symbol}`)
+are **not implemented** — they belong to Tier 2 (roadmap section 10)
+and are left out entirely rather than stubbed with fake responses.
 
 ## Run the tests
 

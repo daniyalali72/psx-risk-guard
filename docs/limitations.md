@@ -154,3 +154,26 @@
   update or delete function for decision rows anywhere in the
   codebase; the Stage 4 tamper test writes to a decision row directly
   via SQLAlchemy only to prove `verify_decision` catches it.
+
+## Stage 5 (2026-12-10)
+
+- **The API serves one demo portfolio.** With authentication skipped
+  (MVP, roadmap section 10), every portfolio / policy / trade endpoint
+  operates on the portfolio named "Demo Portfolio" if it exists, else
+  the lowest-id portfolio. There is no per-user isolation; adding
+  users would need the auth the roadmap explicitly cuts for the MVP.
+- **POST /api/portfolio/holdings is an edit, not a trade.** It sets a
+  holding's quantity directly, does not move cash, does not run the
+  policy engine and writes no decision record. Cash and holdings can
+  therefore be made mutually inconsistent by editing (e.g. setting a
+  large quantity without funding it); trade discipline lives only in
+  POST /api/trades/evaluate. This keeps the endpoint honest and
+  simple, and the frontend (Stage 6) should label it as an edit.
+- **Tier 2 endpoints are absent, not stubbed.** Stress-test and the
+  ML volatility / anomaly endpoints return 404 until Tier 2 is built;
+  no fake ML output is served anywhere.
+- **The demo portfolio still breaches max_drawdown on the real
+  data** (Stage 4 note): through the API its risk report shows
+  max_drawdown ≈ 0.486 against the default 0.15 limit, so the demo
+  OGDC buy is rejected on drawdown as well as on both exposure rules.
+  The API returns the computed values as they are.
