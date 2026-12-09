@@ -55,3 +55,54 @@
   the roadmap section 4 schema); it remains in the raw CSVs.
 - Sector names in `sector_map.csv` are the companies' well-known full
   names; no legal-name verification against PSX listings was performed.
+
+## Stage 3 (2026-12-10)
+
+- **Lookback window: all available history, aligned on common dates.**
+  `portfolio_risk_report` aligns the held symbols on the dates every
+  one of them has a price/return (inner join) and uses the whole
+  aligned history (~10 years; 2,453 common return dates for the demo
+  portfolio) rather than a fixed recent window. This is reproducible
+  and avoids an arbitrary cut-off, but old market regimes count as
+  much as recent ones — volatility, VaR and drawdown are long-run
+  historical figures, not current-regime estimates.
+- **No fees, no slippage.** Position values and the reconstructed
+  portfolio value series ignore transaction costs entirely
+  (roadmap section 3).
+- **Last-close pricing.** Holdings are valued at each symbol's latest
+  available close in the local data store (2026-12-09 for the current
+  data) — not live quotes (roadmap section 3).
+- **Unadjusted jumps flow into the risk numbers.** The 8 flagged
+  corporate-action jumps from Stage 2 are stored as ordinary returns,
+  so they inflate the affected symbols' volatility, the covariance
+  matrix, VaR/CVaR and max drawdown (e.g. LUCK's −79.51% day on
+  2025-04-28 sits inside the demo portfolio's history). No adjustment
+  has been applied because no reliable adjustment data exists.
+- **Beta against KSE-100 is unavailable.** No index series was ever
+  supplied and `index_prices` is empty, so `portfolio_risk_report`
+  reports `beta_vs_kse100` as null with an explanatory note. The
+  `beta` function itself is implemented and unit-tested with
+  synthetic index data; no index data has been fabricated.
+- **VaR/CVaR quantile convention is fixed and documented:** NumPy's
+  default linear interpolation (method="linear"), stated in
+  `app/risk/metrics.py`. CVaR is the mean loss of returns at or
+  beyond that quantile. On samples where the 5% quantile is a gain,
+  VaR/CVaR come out negative by formula — that means "no loss at that
+  level on this sample", and the values are not floored (except
+  inside `risk_score`, where negative components clip to 0).
+- **Risk score formula (transparent, no hidden magic numbers):**
+  score = 100 × [0.25 × min(HHI/0.50, 1) + 0.30 × min(annualised
+  vol/0.60, 1) + 0.25 × min(VaR95/0.10, 1) + 0.20 × min(max
+  drawdown/0.50, 1)], with each input clipped at 0 from below.
+  Thresholds: HHI 0.50 = two equal holdings; 60% annualised vol =
+  a very volatile single stock; 10% one-day VaR95 ≈ the PSX daily
+  price limit; 50% drawdown = a severe peak-to-trough loss. The score
+  is a relative screening device on these stated scales, not a
+  calibrated probability of loss.
+- **Weights are today's weights held fixed.** Portfolio returns,
+  volatility and risk contributions are computed as if the current
+  weights (fractions of total value, cash earning zero return) had
+  applied across the whole lookback; the historical portfolio did
+  not necessarily hold these positions.
+- HHI is the sum of squared *stock* exposures (fractions of total
+  portfolio value); cash is not counted as a holding in the HHI.
