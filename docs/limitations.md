@@ -32,3 +32,26 @@
   section 10; this must be stated in the README (it is).
 - Pricing in later stages will use the latest available close from the
   local data store — not live quotes.
+
+## Stage 2 (2026-12-10)
+
+- **Returns are stored in a `returns` DB table** (and exported to
+  `data/processed/returns.csv` by the ingestion script), computed from
+  each symbol's own consecutive rows. A return spanning a flagged
+  corporate-action jump (8 days, listed in the data quality report
+  addendum) therefore reflects the unadjusted price change, not an
+  economic return; later stages must treat those 8 returns with care.
+- **No price adjustment for splits/bonus issues.** The 8 flagged jumps
+  are recorded, `adjusted_flag` is False everywhere, and no adjustment
+  factor is assumed because no reliable adjustment data exists.
+- **No forward-filling.** Gaps >10 calendar days are logged in
+  `data/metadata/missing_values_report.md` (15 found — one per symbol,
+  all 2021-05-06 → 2021-05-17, an 11-day market closure period) and
+  left missing; prices are never invented.
+- **KSE-100 still missing:** the `index_prices` table is created but
+  empty, so beta remains blocked (Stage 3 will have to document or
+  defer beta until the index is supplied).
+- The raw files' `is_anomaly` column is not stored in the DB (not in
+  the roadmap section 4 schema); it remains in the raw CSVs.
+- Sector names in `sector_map.csv` are the companies' well-known full
+  names; no legal-name verification against PSX listings was performed.
