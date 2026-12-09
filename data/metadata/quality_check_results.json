@@ -1,0 +1,792 @@
+[
+  {
+    "symbol": "DGKC",
+    "file": "data/raw/psx_prices/DGKC_historical.csv",
+    "rows": 2477,
+    "date_min": "2016-12-13",
+    "date_max": "2026-12-09",
+    "years": 9.99,
+    "duplicate_dates": 0,
+    "missing_values": {
+      "date": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0,
+      "close": 0,
+      "volume": 0,
+      "is_anomaly": 0
+    },
+    "zero_or_negative_prices": 0,
+    "zero_volume_days": 0,
+    "median_volume": 2579314.0,
+    "volume_spikes_gt_10x_median": 3,
+    "worst_volume_spike": {
+      "date": "2025-02-20",
+      "volume": 32200333,
+      "multiple_of_median": 12.5
+    },
+    "large_jumps_gt_15pct": 0,
+    "large_jumps_gt_20pct": 0,
+    "worst_jumps": [
+      {
+        "date": "2025-06-24",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2026-03-02",
+        "close_return_pct": -10.0
+      },
+      {
+        "date": "2025-08-29",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2025-09-05",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2026-03-09",
+        "close_return_pct": -10.0
+      }
+    ],
+    "is_anomaly_true": 1,
+    "is_anomaly_false": 2476
+  },
+  {
+    "symbol": "EFERT",
+    "file": "data/raw/psx_prices/EFERT_historical.csv",
+    "rows": 2477,
+    "date_min": "2016-12-13",
+    "date_max": "2026-12-09",
+    "years": 9.99,
+    "duplicate_dates": 0,
+    "missing_values": {
+      "date": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0,
+      "close": 0,
+      "volume": 0,
+      "is_anomaly": 0
+    },
+    "zero_or_negative_prices": 0,
+    "zero_volume_days": 0,
+    "median_volume": 1319000.0,
+    "volume_spikes_gt_10x_median": 11,
+    "worst_volume_spike": {
+      "date": "2017-01-10",
+      "volume": 36101500,
+      "multiple_of_median": 27.4
+    },
+    "large_jumps_gt_15pct": 0,
+    "large_jumps_gt_20pct": 0,
+    "worst_jumps": [
+      {
+        "date": "2025-05-12",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2026-04-08",
+        "close_return_pct": 9.94
+      },
+      {
+        "date": "2026-03-02",
+        "close_return_pct": -9.6
+      },
+      {
+        "date": "2025-01-03",
+        "close_return_pct": 9.46
+      },
+      {
+        "date": "2019-11-15",
+        "close_return_pct": -8.68
+      }
+    ],
+    "is_anomaly_true": 2,
+    "is_anomaly_false": 2475
+  },
+  {
+    "symbol": "FFC",
+    "file": "data/raw/psx_prices/FFC_historical.csv",
+    "rows": 2477,
+    "date_min": "2016-12-13",
+    "date_max": "2026-12-09",
+    "years": 9.99,
+    "duplicate_dates": 0,
+    "missing_values": {
+      "date": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0,
+      "close": 0,
+      "volume": 0,
+      "is_anomaly": 0
+    },
+    "zero_or_negative_prices": 0,
+    "zero_volume_days": 0,
+    "median_volume": 802493.0,
+    "volume_spikes_gt_10x_median": 20,
+    "worst_volume_spike": {
+      "date": "2026-01-29",
+      "volume": 21286706,
+      "multiple_of_median": 26.5
+    },
+    "large_jumps_gt_15pct": 0,
+    "large_jumps_gt_20pct": 0,
+    "worst_jumps": [
+      {
+        "date": "2025-05-12",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2026-04-08",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2024-11-21",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2026-03-02",
+        "close_return_pct": -9.97
+      },
+      {
+        "date": "2026-01-29",
+        "close_return_pct": -9.93
+      }
+    ],
+    "is_anomaly_true": 3,
+    "is_anomaly_false": 2474
+  },
+  {
+    "symbol": "HBL",
+    "file": "data/raw/psx_prices/HBL_historical.csv",
+    "rows": 2477,
+    "date_min": "2016-12-13",
+    "date_max": "2026-12-09",
+    "years": 9.99,
+    "duplicate_dates": 0,
+    "missing_values": {
+      "date": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0,
+      "close": 0,
+      "volume": 0,
+      "is_anomaly": 0
+    },
+    "zero_or_negative_prices": 0,
+    "zero_volume_days": 0,
+    "median_volume": 1232800.0,
+    "volume_spikes_gt_10x_median": 23,
+    "worst_volume_spike": {
+      "date": "2024-04-22",
+      "volume": 48145538,
+      "multiple_of_median": 39.1
+    },
+    "large_jumps_gt_15pct": 0,
+    "large_jumps_gt_20pct": 0,
+    "worst_jumps": [
+      {
+        "date": "2026-03-10",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2026-04-08",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2025-05-12",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2026-02-18",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2024-11-27",
+        "close_return_pct": 10.0
+      }
+    ],
+    "is_anomaly_true": 1,
+    "is_anomaly_false": 2476
+  },
+  {
+    "symbol": "HUBC",
+    "file": "data/raw/psx_prices/HUBC_historical.csv",
+    "rows": 2477,
+    "date_min": "2016-12-13",
+    "date_max": "2026-12-09",
+    "years": 9.99,
+    "duplicate_dates": 0,
+    "missing_values": {
+      "date": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0,
+      "close": 0,
+      "volume": 0,
+      "is_anomaly": 0
+    },
+    "zero_or_negative_prices": 0,
+    "zero_volume_days": 0,
+    "median_volume": 1840604.0,
+    "volume_spikes_gt_10x_median": 38,
+    "worst_volume_spike": {
+      "date": "2024-10-11",
+      "volume": 58159761,
+      "multiple_of_median": 31.6
+    },
+    "large_jumps_gt_15pct": 1,
+    "large_jumps_gt_20pct": 0,
+    "worst_jumps": [
+      {
+        "date": "2022-10-11",
+        "close_return_pct": -18.79
+      },
+      {
+        "date": "2025-05-12",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2026-04-08",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2026-03-02",
+        "close_return_pct": -9.89
+      },
+      {
+        "date": "2026-03-10",
+        "close_return_pct": 9.52
+      }
+    ],
+    "is_anomaly_true": 4,
+    "is_anomaly_false": 2473
+  },
+  {
+    "symbol": "LUCK",
+    "file": "data/raw/psx_prices/LUCK_historical.csv",
+    "rows": 2472,
+    "date_min": "2016-12-13",
+    "date_max": "2026-12-09",
+    "years": 9.99,
+    "duplicate_dates": 0,
+    "missing_values": {
+      "date": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0,
+      "close": 0,
+      "volume": 0,
+      "is_anomaly": 0
+    },
+    "zero_or_negative_prices": 0,
+    "zero_volume_days": 0,
+    "median_volume": 464824.5,
+    "volume_spikes_gt_10x_median": 31,
+    "worst_volume_spike": {
+      "date": "2018-11-30",
+      "volume": 11189200,
+      "multiple_of_median": 24.1
+    },
+    "large_jumps_gt_15pct": 1,
+    "large_jumps_gt_20pct": 1,
+    "worst_jumps": [
+      {
+        "date": "2025-04-28",
+        "close_return_pct": -79.51
+      },
+      {
+        "date": "2025-05-12",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2025-02-14",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2026-04-08",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2026-03-10",
+        "close_return_pct": 9.98
+      }
+    ],
+    "is_anomaly_true": 0,
+    "is_anomaly_false": 2472
+  },
+  {
+    "symbol": "MCB",
+    "file": "data/raw/psx_prices/MCB_historical.csv",
+    "rows": 2477,
+    "date_min": "2016-12-13",
+    "date_max": "2026-12-09",
+    "years": 9.99,
+    "duplicate_dates": 0,
+    "missing_values": {
+      "date": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0,
+      "close": 0,
+      "volume": 0,
+      "is_anomaly": 0
+    },
+    "zero_or_negative_prices": 0,
+    "zero_volume_days": 0,
+    "median_volume": 393000.0,
+    "volume_spikes_gt_10x_median": 13,
+    "worst_volume_spike": {
+      "date": "2023-09-15",
+      "volume": 27208683,
+      "multiple_of_median": 69.2
+    },
+    "large_jumps_gt_15pct": 0,
+    "large_jumps_gt_20pct": 0,
+    "worst_jumps": [
+      {
+        "date": "2026-03-02",
+        "close_return_pct": -10.0
+      },
+      {
+        "date": "2026-04-08",
+        "close_return_pct": 8.98
+      },
+      {
+        "date": "2025-07-01",
+        "close_return_pct": 8.91
+      },
+      {
+        "date": "2024-06-20",
+        "close_return_pct": 8.5
+      },
+      {
+        "date": "2024-06-13",
+        "close_return_pct": 8.5
+      }
+    ],
+    "is_anomaly_true": 4,
+    "is_anomaly_false": 2473
+  },
+  {
+    "symbol": "MEBL",
+    "file": "data/raw/psx_prices/MEBL_historical.csv",
+    "rows": 2459,
+    "date_min": "2016-12-13",
+    "date_max": "2026-12-09",
+    "years": 9.99,
+    "duplicate_dates": 0,
+    "missing_values": {
+      "date": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0,
+      "close": 0,
+      "volume": 0,
+      "is_anomaly": 0
+    },
+    "zero_or_negative_prices": 0,
+    "zero_volume_days": 0,
+    "median_volume": 638500.0,
+    "volume_spikes_gt_10x_median": 21,
+    "worst_volume_spike": {
+      "date": "2025-12-19",
+      "volume": 14227920,
+      "multiple_of_median": 22.3
+    },
+    "large_jumps_gt_15pct": 0,
+    "large_jumps_gt_20pct": 0,
+    "worst_jumps": [
+      {
+        "date": "2021-09-09",
+        "close_return_pct": -11.75
+      },
+      {
+        "date": "2024-11-26",
+        "close_return_pct": -10.0
+      },
+      {
+        "date": "2025-05-12",
+        "close_return_pct": 9.99
+      },
+      {
+        "date": "2020-03-17",
+        "close_return_pct": -9.85
+      },
+      {
+        "date": "2026-03-02",
+        "close_return_pct": -9.7
+      }
+    ],
+    "is_anomaly_true": 3,
+    "is_anomaly_false": 2456
+  },
+  {
+    "symbol": "MLCF",
+    "file": "data/raw/psx_prices/MLCF_historical.csv",
+    "rows": 2477,
+    "date_min": "2016-12-13",
+    "date_max": "2026-12-09",
+    "years": 9.99,
+    "duplicate_dates": 0,
+    "missing_values": {
+      "date": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0,
+      "close": 0,
+      "volume": 0,
+      "is_anomaly": 0
+    },
+    "zero_or_negative_prices": 0,
+    "zero_volume_days": 0,
+    "median_volume": 4510311.0,
+    "volume_spikes_gt_10x_median": 8,
+    "worst_volume_spike": {
+      "date": "2020-07-13",
+      "volume": 76450000,
+      "multiple_of_median": 17.0
+    },
+    "large_jumps_gt_15pct": 0,
+    "large_jumps_gt_20pct": 0,
+    "worst_jumps": [
+      {
+        "date": "2026-03-09",
+        "close_return_pct": -10.0
+      },
+      {
+        "date": "2026-03-02",
+        "close_return_pct": -10.0
+      },
+      {
+        "date": "2026-04-08",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2025-12-10",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2025-05-12",
+        "close_return_pct": 10.0
+      }
+    ],
+    "is_anomaly_true": 1,
+    "is_anomaly_false": 2476
+  },
+  {
+    "symbol": "OGDC",
+    "file": "data/raw/psx_prices/OGDC_historical.csv",
+    "rows": 2477,
+    "date_min": "2016-12-13",
+    "date_max": "2026-12-09",
+    "years": 9.99,
+    "duplicate_dates": 0,
+    "missing_values": {
+      "date": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0,
+      "close": 0,
+      "volume": 0,
+      "is_anomaly": 0
+    },
+    "zero_or_negative_prices": 0,
+    "zero_volume_days": 0,
+    "median_volume": 2625738.0,
+    "volume_spikes_gt_10x_median": 21,
+    "worst_volume_spike": {
+      "date": "2024-01-23",
+      "volume": 52947125,
+      "multiple_of_median": 20.2
+    },
+    "large_jumps_gt_15pct": 0,
+    "large_jumps_gt_20pct": 0,
+    "worst_jumps": [
+      {
+        "date": "2025-05-12",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2026-03-02",
+        "close_return_pct": -10.0
+      },
+      {
+        "date": "2026-04-08",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2025-08-01",
+        "close_return_pct": 9.72
+      },
+      {
+        "date": "2025-05-08",
+        "close_return_pct": -8.77
+      }
+    ],
+    "is_anomaly_true": 0,
+    "is_anomaly_false": 2477
+  },
+  {
+    "symbol": "POL",
+    "file": "data/raw/psx_prices/POL_historical.csv",
+    "rows": 2477,
+    "date_min": "2016-12-13",
+    "date_max": "2026-12-09",
+    "years": 9.99,
+    "duplicate_dates": 0,
+    "missing_values": {
+      "date": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0,
+      "close": 0,
+      "volume": 0,
+      "is_anomaly": 0
+    },
+    "zero_or_negative_prices": 0,
+    "zero_volume_days": 0,
+    "median_volume": 193066.0,
+    "volume_spikes_gt_10x_median": 8,
+    "worst_volume_spike": {
+      "date": "2024-10-09",
+      "volume": 4662163,
+      "multiple_of_median": 24.1
+    },
+    "large_jumps_gt_15pct": 1,
+    "large_jumps_gt_20pct": 1,
+    "worst_jumps": [
+      {
+        "date": "2018-09-17",
+        "close_return_pct": -21.1
+      },
+      {
+        "date": "2024-10-09",
+        "close_return_pct": -12.36
+      },
+      {
+        "date": "2026-10-12",
+        "close_return_pct": -11.94
+      },
+      {
+        "date": "2023-09-28",
+        "close_return_pct": -11.32
+      },
+      {
+        "date": "2022-09-12",
+        "close_return_pct": -10.5
+      }
+    ],
+    "is_anomaly_true": 0,
+    "is_anomaly_false": 2477
+  },
+  {
+    "symbol": "PPL",
+    "file": "data/raw/psx_prices/PPL_historical.csv",
+    "rows": 2477,
+    "date_min": "2016-12-13",
+    "date_max": "2026-12-09",
+    "years": 9.99,
+    "duplicate_dates": 0,
+    "missing_values": {
+      "date": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0,
+      "close": 0,
+      "volume": 0,
+      "is_anomaly": 0
+    },
+    "zero_or_negative_prices": 0,
+    "zero_volume_days": 0,
+    "median_volume": 2063762.0,
+    "volume_spikes_gt_10x_median": 46,
+    "worst_volume_spike": {
+      "date": "2025-08-01",
+      "volume": 43041726,
+      "multiple_of_median": 20.9
+    },
+    "large_jumps_gt_15pct": 2,
+    "large_jumps_gt_20pct": 0,
+    "worst_jumps": [
+      {
+        "date": "2019-10-16",
+        "close_return_pct": -15.89
+      },
+      {
+        "date": "2018-10-12",
+        "close_return_pct": -15.48
+      },
+      {
+        "date": "2025-05-13",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2025-05-12",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2026-04-08",
+        "close_return_pct": 10.0
+      }
+    ],
+    "is_anomaly_true": 1,
+    "is_anomaly_false": 2476
+  },
+  {
+    "symbol": "SYS",
+    "file": "data/raw/psx_prices/SYS_historical.csv",
+    "rows": 2464,
+    "date_min": "2016-12-13",
+    "date_max": "2026-12-09",
+    "years": 9.99,
+    "duplicate_dates": 0,
+    "missing_values": {
+      "date": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0,
+      "close": 0,
+      "volume": 0,
+      "is_anomaly": 0
+    },
+    "zero_or_negative_prices": 0,
+    "zero_volume_days": 0,
+    "median_volume": 220132.0,
+    "volume_spikes_gt_10x_median": 160,
+    "worst_volume_spike": {
+      "date": "2026-01-08",
+      "volume": 28120369,
+      "multiple_of_median": 127.7
+    },
+    "large_jumps_gt_15pct": 2,
+    "large_jumps_gt_20pct": 2,
+    "worst_jumps": [
+      {
+        "date": "2025-06-02",
+        "close_return_pct": -81.0
+      },
+      {
+        "date": "2022-03-31",
+        "close_return_pct": -47.21
+      },
+      {
+        "date": "2019-04-18",
+        "close_return_pct": -12.27
+      },
+      {
+        "date": "2026-03-02",
+        "close_return_pct": -10.0
+      },
+      {
+        "date": "2025-10-14",
+        "close_return_pct": 10.0
+      }
+    ],
+    "is_anomaly_true": 4,
+    "is_anomaly_false": 2460
+  },
+  {
+    "symbol": "TRG",
+    "file": "data/raw/psx_prices/TRG_historical.csv",
+    "rows": 2477,
+    "date_min": "2016-12-13",
+    "date_max": "2026-12-09",
+    "years": 9.99,
+    "duplicate_dates": 0,
+    "missing_values": {
+      "date": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0,
+      "close": 0,
+      "volume": 0,
+      "is_anomaly": 0
+    },
+    "zero_or_negative_prices": 0,
+    "zero_volume_days": 0,
+    "median_volume": 5966145.0,
+    "volume_spikes_gt_10x_median": 0,
+    "large_jumps_gt_15pct": 0,
+    "large_jumps_gt_20pct": 0,
+    "worst_jumps": [
+      {
+        "date": "2026-04-02",
+        "close_return_pct": 10.01
+      },
+      {
+        "date": "2024-09-18",
+        "close_return_pct": 10.01
+      },
+      {
+        "date": "2025-03-18",
+        "close_return_pct": 10.01
+      },
+      {
+        "date": "2026-05-12",
+        "close_return_pct": 10.01
+      },
+      {
+        "date": "2026-09-28",
+        "close_return_pct": 10.01
+      }
+    ],
+    "is_anomaly_true": 1,
+    "is_anomaly_false": 2476
+  },
+  {
+    "symbol": "UBL",
+    "file": "data/raw/psx_prices/UBL_historical.csv",
+    "rows": 2477,
+    "date_min": "2016-12-13",
+    "date_max": "2026-12-09",
+    "years": 9.99,
+    "duplicate_dates": 0,
+    "missing_values": {
+      "date": 0,
+      "open": 0,
+      "high": 0,
+      "low": 0,
+      "close": 0,
+      "volume": 0,
+      "is_anomaly": 0
+    },
+    "zero_or_negative_prices": 0,
+    "zero_volume_days": 0,
+    "median_volume": 947381.0,
+    "volume_spikes_gt_10x_median": 15,
+    "worst_volume_spike": {
+      "date": "2018-11-30",
+      "volume": 52062300,
+      "multiple_of_median": 55.0
+    },
+    "large_jumps_gt_15pct": 1,
+    "large_jumps_gt_20pct": 1,
+    "worst_jumps": [
+      {
+        "date": "2025-06-23",
+        "close_return_pct": -50.05
+      },
+      {
+        "date": "2025-05-12",
+        "close_return_pct": 10.0
+      },
+      {
+        "date": "2026-12-04",
+        "close_return_pct": -10.0
+      },
+      {
+        "date": "2026-03-09",
+        "close_return_pct": -10.0
+      },
+      {
+        "date": "2026-12-03",
+        "close_return_pct": -10.0
+      }
+    ],
+    "is_anomaly_true": 2,
+    "is_anomaly_false": 2475
+  }
+]
