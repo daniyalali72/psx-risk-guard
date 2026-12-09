@@ -1,1 +1,5 @@
 @import "tailwindcss";
+
+/* Stage 6: the Vite template stylesheet was replaced with just the
+   Tailwind v4 import; all component styling is done with Tailwind
+   utility classes in the screens. */

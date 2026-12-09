@@ -177,3 +177,35 @@
   max_drawdown ≈ 0.486 against the default 0.15 limit, so the demo
   OGDC buy is rejected on drawdown as well as on both exposure rules.
   The API returns the computed values as they are.
+
+## Stage 6 (2026-12-10)
+
+- **No pre-submit trade preview.** The Stage 5 API has no preview
+  endpoint, so the Trade Simulator cannot show post-trade exposures
+  before submitting. Submitting evaluates the trade and stores the
+  decision; the result screen shows the engine's post-trade values.
+  A REJECTED trade changes nothing; an APPROVED trade is applied by
+  the API. The UI states this on the simulator screen rather than
+  computing a fake preview client-side.
+- **Dashboard alerts are derived in the browser.** They compare the
+  current risk report with the current policy limits and list recent
+  rejected decisions — all from API responses. There is no alerts
+  endpoint and no alert is stored; if the API data changes, the
+  alerts change with it.
+- **Decision detail is limited to what the history endpoint
+  returns.** There is no per-decision detail endpoint, so the detail
+  view shows the history fields (trade, decision, policy version,
+  explanation, data/model versions, timestamps). The stored snapshot
+  and full rule JSON are not exposed; Verify re-runs the stored
+  decision and compares decision + rule results, and its result
+  (match/mismatch with reason) is what the UI shows.
+- **On the real data the roadmap section 12 demo does not play out
+  exactly as written.** The demo portfolio already breaches
+  max_drawdown (Stage 4/5 notes), so through the UI, as through the
+  API: the OGDC 150,000 PKR buy is rejected on stock exposure,
+  sector exposure AND drawdown, and the LUCK 50,000 PKR buy is
+  rejected on drawdown alone (not approved as in the roadmap's
+  arithmetic, which assumes the drawdown rule is not breached).
+  Raising the stock limit to 0.45 creates policy v2 as in the demo,
+  but the OGDC trade still fails the sector and drawdown rules on
+  real data. The UI shows the API's actual results, unadjusted.

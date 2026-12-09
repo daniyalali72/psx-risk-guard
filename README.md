@@ -9,9 +9,10 @@ explained.
 **Simulated trades only. The system never places real orders and never
 gives investment advice.**
 
-Build status: Stages 0–5 complete (data, setup, ingestion, risk
-maths, policy engine, API) — see the `BUILD_REPORT_STAGE*.md` files
-and `STAGE0_REPORT.md`. Stage 6 (frontend screens) follows.
+Build status: Stages 0–6 complete (data, setup, ingestion, risk
+maths, policy engine, API, frontend) — see the
+`BUILD_REPORT_STAGE*.md` files and `STAGE0_REPORT.md`. Tier 1 is
+complete; Tier 2 (ML, stress testing) has not been built.
 
 ## Data
 
