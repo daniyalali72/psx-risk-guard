@@ -374,3 +374,122 @@ results in `docs/STAGE7_EVALUATION.md`) adds these limitations:
 - **No headless visual render was performed** in the stabilization
   E2E: frontend verification is HTTP-level (app served, API proxied),
   the same standard as Stages 5–6.
+
+
+## Stage 8 (2026-12-10) — anomaly detection limitations
+
+- **Quota, not evidence.** `contamination = 0.02` instructs the
+  Isolation Forest to flag roughly the 2% most unusual days per
+  symbol. It does so even in perfectly calm periods, so a steady
+  background of false alarms is guaranteed by construction. The
+  flagged count (48 per symbol, 720 total on the current data) is
+  ≈2% of scorable days *because the quota says so* — it is not a
+  finding about the market and not a performance metric.
+- **No ground truth, no accuracy claim.** No labelled anomaly set
+  exists for this data, so precision/recall/F1 cannot be computed.
+  Nothing in the API, the Dashboard, or the docs claims the screen
+  is "accurate". The evaluation (`docs/STAGE8_EVALUATION.md`)
+  reports counts, rates, distributions, an out-of-sample flag
+  rate, and factual overlaps with reference events only.
+- **Scores are not probabilities.** `anomaly_score` is
+  `−decision_function` — an unbounded relative ranking within one
+  symbol's own fit. It is not calibrated and must never be read as
+  a probability; a flag is not evidence of fraud, manipulation or
+  any wrongdoing. Every API payload carries the `score_note`
+  stating this, and the Dashboard prints it.
+- **Reference cross-check disagreement (reported, not hidden).**
+  None of the 27 psxdata `is_anomaly = True` rows in the raw CSVs
+  is flagged by Stage 8, and none of Stage 8's 720 flags coincides
+  with one (the reference days' Stage 8 score percentiles have
+  median 0.54). psxdata's flagging method is undocumented; the two
+  screens evidently measure different things. Of the 8 known >15%
+  jump days, 7 are flagged; PPL 2018-10-12 (−15.48%, percentile
+  0.976) is not.
+- **Category assignment is a heuristic overlay.** The model outputs
+  only scores; the category is assigned afterwards from the
+  dominant robust-z feature. `pv_interaction`'s trailing-year MAD
+  is tiny in calm periods, so its z is systematically large and
+  `price_volume` dominates the categories (509 of 720 flags). The
+  category is a coarse reading aid, not a model output.
+  *(Stage 8.2 refined this — see the Stage 8.2 note below; this
+  bullet records the Stage 8 as-built state.)*
+- **In-sample production fit.** The API's per-symbol model is fit
+  on the full history it scores — the standard way historical
+  scans are run, disclosed here and in the evaluation. The
+  chronological out-of-sample check (fit first 70%, score last
+  30%) found flag rates of 1.26%–8.21% vs the 2% operating point,
+  i.e. the 2024–2026 period looks more extreme against a
+  2017–2023 fit than the quota assumes. The model was not retuned
+  in response.
+- **Fit-relative results.** Scores, percentiles and occasionally
+  flags can shift after new data is ingested and a model refits.
+  Results are reproducible for a fixed dataset (fixed
+  `random_state = 42`; a unit test asserts identical flags and
+  scores across two runs), not immutable. Nothing is persisted:
+  detection is computed on demand and cached in-process only, with
+  the same coarse (row count, last date) fingerprint caveat as
+  Stage 7's cache.
+- **Corporate actions dominate the top band.** The 8 unadjusted
+  split/bonus jumps (up to SYS −81.00%) are mechanically the most
+  extreme rows in the data and sit at the top of the HIGH severity
+  band. They are artefacts of unadjusted prices (Stage 0 finding),
+  not market events; explanations describe the numbers only.
+- **Calendar gaps.** Returns spanning gaps (weekends, the 11-day
+  May 2021 closure) are treated as single daily steps — the same
+  convention as Stages 2/3/7 — so resumption-day returns are not
+  directly comparable to normal days. Only 2 of the 15 May 2021
+  resumption days are flagged (OGDC, LUCK).
+- **Per-symbol blindness.** A market-wide event appears as many
+  individual symbol flags, not one market event; the evaluation's
+  co-occurrence count (20 days with ≥5 symbols flagged, incl.
+  2020-03-24/25) is descriptive only.
+- **No trade-evaluation integration.** Anomaly flags do not enter
+  trade evaluation in this stage — not even as soft warnings.
+  Wiring them into the frozen Stage 4 warnings path is deferred
+  to Stage 13 (Danial's decision, docs/STAGE8_PLAN.md §13);
+  decision records keep `model_version = "none-t1"`.
+- **Cold-start latency.** The first anomaly request per symbol
+  after a server start fits a model (~1.0–1.3 s measured for OGDC;
+  ~14 s for the first all-symbols summary, similar to Stage 7);
+  cached repeats are ~0.04 s per symbol. The Dashboard section has
+  its own loading state for exactly this, and its failure state is
+  isolated from the rest of the Dashboard.
+
+### Stage 8.2 (2026-12-10) — category & explanation refinement
+
+- **Category yardstick refined (method A).** Following the Stage
+  8.1 audit (Q1), `pv_interaction`'s deviation z now uses its
+  trailing std instead of its MAD scale — the one denominator the
+  audit measured as defective (trailing std a median 3.94× the
+  MAD scale). The rank-based alternative (R3 / method B) was
+  measured and rejected: it collapsed 61.1% of flags into
+  `combination` via its saturating z-equivalent, and repairing
+  that would have meant retuning the combination rule. Full
+  comparison: `docs/STAGE8_2_REFINEMENT_REPORT.md`. The refined
+  distribution over the same 720 flags is `price_volume` 31
+  (was 509), `volume_spike` 304, `price_move` 238,
+  `combination` 111, `volatility_spike` 36. Categories remain a
+  heuristic overlay — no accuracy claim attaches to them.
+- **Explanations decomposed (R2).** The `pv_interaction`
+  fragment no longer quotes the raw product ("signed
+  price-volume interaction of +0.24"); it states the day's
+  return % and its volume multiple of the 21-day average, both
+  computed from the day's own feature values and covered by a
+  test that parses them back out and checks them against
+  independently computed features. Scores, flags, percentiles
+  and severities are byte-for-byte the Stage 8 results
+  (snapshot-diff verified, 0 changes).
+- **What Stage 8.2 deliberately did NOT fix.** R4 (an
+  anomaly-local trailing volume normaliser) was not approved:
+  the expanding all-history mean behind `roll_volmean_21` is
+  unchanged, so the TRG-type out-of-sample drift channel (audit
+  Q2: TRG 7.09% vs the 2% operating point) remains as measured.
+  Severity is still a percentile within each stock's own
+  history and is **not comparable across stocks** (audit Q6 —
+  the smallest HIGH-earning move spans 0.75% to 7.43%); R5–R8
+  (drift disclosure, severity labelling, corporate-action
+  context tags, a complementary univariate screen for
+  price-only extremes like the missed PPL 2018-10-12) were not
+  approved and are not implemented. The forest still
+  under-ranks single-feature extremes (audit Q5) — unchanged,
+  because fixing it would change the model.

@@ -14,7 +14,9 @@ Build status: **Tier 1 complete** (Stages 0–6 plus final hardening —
 see the `BUILD_REPORT_STAGE*.md` files, `BUILD_REPORT_FINAL_TIER1.md`
 and `STAGE0_REPORT.md`). **Stage 7 (AI volatility forecasting)
 complete** — see `BUILD_REPORT_STAGE7.md` and
-`docs/STAGE7_EVALUATION.md`. Stages 8–13 have not been built.
+`docs/STAGE7_EVALUATION.md`. **Stage 8 (Isolation Forest anomaly
+detection) complete** — see `BUILD_REPORT_STAGE8.md` and
+`docs/STAGE8_EVALUATION.md`. Stages 9–13 have not been built.
 
 **Scope (final, revised 2026-12-10):** there is **no blockchain** in
 this project — no Solidity, Hardhat, Ethers.js or smart contracts,
@@ -190,10 +192,9 @@ Errors use one JSON shape everywhere, including validation errors:
 a `details` list). CORS is enabled for the frontend dev origin
 (`http://localhost:5173`, configurable via `CORS_ORIGINS`).
 
-The remaining later-stage endpoints (`POST /api/risk/stress-test`,
-`GET /api/ml/anomalies/{symbol}`) are **not implemented** — they
-belong to Stages 9 and 8 respectively and are left out entirely
-rather than stubbed with fake responses.
+The remaining later-stage endpoint (`POST /api/risk/stress-test`)
+is **not implemented** — it belongs to Stage 9 and is left out
+entirely rather than stubbed with a fake response.
 
 ### ML volatility forecasts (Stage 7)
 
@@ -230,6 +231,51 @@ Example (abridged, real values for OGDC at the time of writing):
 }
 ```
 
+### ML anomaly detection (Stage 8)
+
+| Endpoint | Function |
+|---|---|
+| `GET /api/ml/anomalies` | Summary for every symbol: flagged-day counts per symbol (with HIGH/MEDIUM/LOW and category splits and each symbol's most recent anomaly), universe totals, counts by year, and the most recent anomalies across all symbols (`?recent_limit=`, default 10, 1–50) |
+| `GET /api/ml/anomalies/{symbol}` | Full anomaly scan for one symbol: every flagged day with its score, score percentile, severity, category, the day's feature values and a plain-language explanation. `?limit=` (default 20, 1–200), `?start=` / `?end=` (ISO dates, inclusive) and `?severity=` (`LOW`/`MEDIUM`/`HIGH`) filter only the list — the `summary` block always describes the full history. 404 for an unknown symbol; 422 `insufficient_history` when a symbol has too few scorable rows |
+
+The model is an Isolation Forest (`model_version: "iforest-anom-v1"`,
+scikit-learn), one model per symbol, fit on demand from the stored
+prices and cached in-process; `contamination = 0.02` is a chosen
+operating point (flag roughly the 2% most unusual days), **not** a
+measured accuracy. Anomaly scores are relative outlier rankings —
+**not probabilities** — and a flag is not evidence of wrongdoing;
+every payload carries a `score_note` saying so. There are no
+ground-truth labels for this data, so no accuracy claim is made
+anywhere: full methodology, honest results (including where the
+screen disagrees with reference flags in the data) and limitations
+are in `docs/STAGE8_PLAN.md` and `docs/STAGE8_EVALUATION.md`.
+Anomaly flags never influence trade decisions — the policy engine
+does not read them, and wiring them in as soft warnings is deferred
+to Stage 13. Categories and explanations were refined in Stage 8.2
+(the `pv_interaction` category yardstick now uses its trailing
+std, and its explanation fragment states the day's return % and
+volume multiple instead of the raw product) with scores, flags and
+severities verified unchanged — see
+`docs/STAGE8_2_REFINEMENT_REPORT.md`.
+
+Example (abridged, real values for OGDC at the time of writing):
+
+```json
+{
+  "symbol": "OGDC",
+  "model_version": "iforest-anom-v1",
+  "summary": {"total_anomalies": 48,
+              "by_severity": {"HIGH": 11, "MEDIUM": 12, "LOW": 25}},
+  "anomalies": [
+    {"date": "2026-04-08", "anomaly_score": 0.0398,
+     "score_percentile": 0.9946, "severity": "MEDIUM",
+     "category": "price_move",
+     "explanation": "Absolute daily move of 10.0% (robust z +9.1 vs the trailing year); daily return +10.0% (robust z +6.3 vs the trailing year)."}
+  ],
+  "score_note": "Anomaly scores are relative outlier rankings from an Isolation Forest fit on this stock's own history. They are not probabilities, and a flag is not evidence of fraud, manipulation or any wrongdoing."
+}
+```
+
 ## Known limitations (summary)
 
 Full details in `docs/limitations.md`. In short:
@@ -248,9 +294,12 @@ Full details in `docs/limitations.md`. In short:
 - Decisions carry `model_version` "none-t1" — trade evaluation uses
   no ML. Stage 7's XGBoost volatility forecasts live behind their
   own endpoints (`model_version` "xgb-vol-v1") and never influence
-  decisions; later-stage features (anomalies, stress tests) are
-  absent, not stubbed. Forecast limitations are in
-  `docs/limitations.md` and `docs/STAGE7_EVALUATION.md`.
+  decisions. Stage 8's Isolation Forest anomaly flags live behind
+  their own endpoints (`model_version` "iforest-anom-v1") and never
+  influence decisions either; the remaining later-stage feature
+  (stress tests) is absent, not stubbed. Forecast and anomaly
+  limitations are in `docs/limitations.md`,
+  `docs/STAGE7_EVALUATION.md` and `docs/STAGE8_EVALUATION.md`.
 - Single demo user, no authentication — do not expose the API
   publicly as-is.
 - Simulated trades only; not investment advice.

@@ -168,6 +168,77 @@ export interface VolatilitySummary {
   disclaimer: string
 }
 
+// ---- Stage 8: ML anomaly detection (statistical screen, never trade rules) ----
+// Anomaly scores are relative outlier rankings, NOT probabilities.
+
+export interface AnomalyItem {
+  symbol: string
+  date: string
+  anomaly_score: number
+  score_percentile: number
+  severity: 'LOW' | 'MEDIUM' | 'HIGH'
+  category: string
+  features: Record<string, number>
+  context: { gap_days: number; close: number }
+  explanation: string
+}
+
+export interface AnomalySymbolSummary {
+  symbol: string
+  total_anomalies: number
+  by_severity: Record<string, number>
+  by_category: Record<string, number>
+  last_anomaly: {
+    date: string
+    anomaly_score: number
+    severity: string
+    category: string
+  } | null
+}
+
+export interface AnomalySummary {
+  symbols: AnomalySymbolSummary[]
+  totals: {
+    anomalies: number
+    by_severity: Record<string, number>
+    by_category: Record<string, number>
+  }
+  by_year: { year: number; anomalies: number }[]
+  recent_anomalies: AnomalyItem[]
+  model_version: string
+  score_note: string
+  disclaimer: string
+}
+
+export interface AnomalySymbolResult {
+  symbol: string
+  as_of: string
+  model_version: string
+  model: string
+  parameters: {
+    contamination: number
+    n_estimators: number
+    random_state: number
+    features: string[]
+  }
+  trained_on: {
+    start: string
+    end: string
+    observations: number
+    scorable_observations: number
+  }
+  summary: {
+    total_anomalies: number
+    by_severity: Record<string, number>
+    by_category: Record<string, number>
+    first_anomaly_date: string | null
+    last_anomaly_date: string | null
+  }
+  anomalies: AnomalyItem[]
+  score_note: string
+  disclaimer: string
+}
+
 export class ApiClientError extends Error {
   code: string
   constructor(message: string, code = 'network_error') {
@@ -226,6 +297,10 @@ export const api = {
     request<EvaluateResult>('/api/trades/evaluate', { method: 'POST', body: JSON.stringify(body) }),
   history: (limit = 50) => request<HistoryItem[]>(`/api/trades/history?limit=${limit}`),
   volatilityForecasts: () => request<VolatilitySummary>('/api/ml/volatility'),
+  anomalySummary: (recentLimit = 10) =>
+    request<AnomalySummary>(`/api/ml/anomalies?recent_limit=${recentLimit}`),
+  anomaliesForSymbol: (symbol: string, limit = 20) =>
+    request<AnomalySymbolResult>(`/api/ml/anomalies/${symbol}?limit=${limit}`),
   verify: (decisionId: number) => request<VerifyResult>(`/api/trades/${decisionId}/verify`),
 }
 
