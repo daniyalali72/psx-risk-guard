@@ -4,40 +4,147 @@ AI-assisted pre-trade risk firewall for the Pakistan Stock Exchange.
 An investor holds a simulated portfolio and sets investment rules. Before
 a simulated trade, the system recomputes the portfolio, runs risk
 analytics, and returns APPROVED or REJECTED with every violated rule
-explained.
+explained. Every decision is stored with its exact inputs so it can be
+re-run and verified.
 
 **Simulated trades only. The system never places real orders and never
 gives investment advice.**
 
-Build status: Stages 0–6 complete (data, setup, ingestion, risk
-maths, policy engine, API, frontend) — see the
-`BUILD_REPORT_STAGE*.md` files and `STAGE0_REPORT.md`. Tier 1 is
-complete; Tier 2 (ML, stress testing) has not been built.
+Build status: **Tier 1 complete** (Stages 0–6 plus final hardening —
+see the `BUILD_REPORT_STAGE*.md` files, `BUILD_REPORT_FINAL_TIER1.md`
+and `STAGE0_REPORT.md`). Tier 2 (ML volatility forecasting, anomaly
+detection, stress testing) and Tier 3 have **not** been built.
 
-## Data
+## Architecture
+
+A modular monolith: a Python/FastAPI backend over a SQLite database,
+and a React frontend. Data flows one way:
+
+```
+local price store → risk metrics → policy engine (hard rules)
+                  → decision record (append-only, verifiable)
+                  → API → 4-screen UI
+```
+
+- `backend/app/data/` — loader + cleaning for the raw PSX CSVs
+  (Stage 2).
+- `backend/app/risk/` — returns, volatility, VaR/CVaR, drawdown,
+  exposures, risk contributions, 0–100 risk score (Stage 3).
+- `backend/app/policy/` — versioned policies, the trade-evaluation
+  engine, and the locked decision log with `verify_decision`
+  (Stage 4). Hard rules can reject; soft warnings (Tier 2 ML) can
+  only warn — Tier 1 has no ML, so warnings are an empty list.
+- `backend/app/api/` — the REST endpoints below (Stage 5).
+- `frontend/` — Dashboard, Portfolio, Trade Simulator and Decision
+  History screens, plus a policy editor (Stage 6).
+
+Stack: Python 3.11+, FastAPI, SQLAlchemy, SQLite, pandas, NumPy,
+SciPy, scikit-learn (listed for Tier 2; Tier 1 does not use it),
+pytest. Frontend: React, TypeScript, Vite, Tailwind, Recharts.
+
+## Data: sources and licensing
 
 15 PSX symbols (OGDC, PPL, POL, HBL, MEBL, UBL, MCB, LUCK, MLCF, DGKC,
 FFC, EFERT, SYS, TRG, HUBC), daily OHLCV 2016-12-13 to 2026-12-09,
-downloaded with psxdata and stored under `data/raw/psx_prices/`
-(git-ignored; PSX restricts redistribution — demo use only).
-**KSE-100 index data has not been supplied yet**; beta and index-relative
-features are blocked until it is. See `data/metadata/sources.md`,
-`data/metadata/data_quality_report.md` and `docs/limitations.md`.
+downloaded with **psxdata** (PSX data portal) and supplied as CSV
+files. See `data/metadata/sources.md` and
+`data/metadata/data_quality_report.md`.
 
-## Run the backend
+**The raw CSVs are not in this repository.** PSX restricts
+redistribution of its data, so `data/raw/` is git-ignored and the
+files are used for this demo only. A fresh clone therefore cannot
+ingest or run the demo until the CSVs are supplied separately and
+placed in `data/raw/psx_prices/`, named `<SYMBOL>_historical.csv`
+(e.g. `OGDC_historical.csv`) with columns
+`date, open, high, low, close, volume, is_anomaly`.
+
+**KSE-100 index data has not been supplied**; the `index_prices`
+table stays empty and beta / index-relative features are unavailable
+until it is. Nothing has been fabricated to fill that gap. See
+`docs/limitations.md`.
+
+## Setup (in order)
+
+All commands below were verified end-to-end on a fresh copy of the
+project during the final Tier 1 hardening run (2026-12-10).
+
+### 1. Place the data
+
+Put the 15 supplied CSVs in `data/raw/psx_prices/` (see above).
+
+### 2. Backend: install
 
 ```bash
-cd psx-riskguard
+cd <the project folder>          # the folder this README is in
 python3 -m venv .venv && source .venv/bin/activate   # Python 3.11+
 pip install -r backend/requirements.txt
-cd backend
-uvicorn app.main:app --reload --port 8000
+```
+
+### 3. Ingest the data into SQLite
+
+```bash
+.venv/bin/python scripts/stage2_ingest.py
+```
+
+(With the venv activated, `python scripts/stage2_ingest.py` from the
+project root is the same thing.) This creates
+`data/psx_riskguard.db` and loads 37,119 prices and 37,104 daily
+returns for the 15 symbols; it also regenerates
+`data/processed/returns.csv` and the data-quality reports. It is
+idempotent — re-running gives identical counts.
+
+### 4. Seed the demo portfolio
+
+```bash
+cd backend && python -m app.db.seed   # from the project root
+```
+
+Creates the PKR 1,000,000 demo portfolio (OGDC 250,000, PPL 200,000,
+MEBL 200,000, LUCK 150,000 at the latest closes, plus 200,000 cash)
+and the default policy as version 1. Idempotent: re-running does not
+duplicate it.
+
+### 5. Run the backend
+
+```bash
+cd backend && uvicorn app.main:app --port 8000   # from the project root
 # GET http://localhost:8000/health  ->  {"status": "ok"}
+# Interactive API docs: http://localhost:8000/docs
 ```
 
 Configuration is via environment variables (see `.env.example`):
 `DATABASE_URL` (default: SQLite file at `data/psx_riskguard.db`),
 `CORS_ORIGINS`, `APP_ENV`, `APP_NAME`. No secrets in code.
+
+### 6. Run the tests
+
+```bash
+cd backend && pytest   # from the project root
+
+64 tests, covering the hand-computed risk and policy cases, ingestion
+and every API endpoint. (Run with the venv from step 2 activated.)
+
+### 7. Frontend: install and run
+
+```bash
+cd frontend        # from the project root
+npm install
+npm run dev        # Vite dev server on http://localhost:5173
+npm run build      # production build (type-checks first)
+```
+
+The dev server proxies `/health` and `/api` to the backend on
+port 8000, so start the backend (step 5) first.
+
+## Run the demo
+
+With the backend and frontend running, follow
+**`docs/demo_script.md`** — a step-by-step presenter script for the
+roadmap section 12 demo scenario (seed → dashboard → OGDC rejection →
+LUCK trade → verify → policy edit), written with the **actual
+outcomes on the real data**, including the one place they differ
+from the roadmap's arithmetic (the LUCK buy is rejected on the
+drawdown rule; see the demo script and `docs/limitations.md`).
 
 ## API (Stage 5)
 
@@ -70,31 +177,35 @@ The Tier 2 endpoints (`POST /api/risk/stress-test`,
 are **not implemented** — they belong to Tier 2 (roadmap section 10)
 and are left out entirely rather than stubbed with fake responses.
 
-## Run the tests
+## Known limitations (summary)
 
-```bash
-cd backend
-pytest
-```
+Full details in `docs/limitations.md`. In short:
 
-## Run the frontend
-
-```bash
-cd frontend
-npm install
-npm run dev        # Vite dev server on http://localhost:5173
-```
-
-The dev server proxies `/health` and `/api` to the backend on port 8000.
+- Raw data is not in git and must be supplied separately (above);
+  PSX licensing restricts it to demo use.
+- No KSE-100 index data, so beta is unavailable.
+- 8 large single-day price jumps (likely splits/bonus) are flagged,
+  not adjusted, and inflate volatility / VaR / drawdown.
+- The demo portfolio's all-history max drawdown (~48.6%) breaches
+  the default policy's 15% limit, so default-policy trades are also
+  rejected on drawdown. This was reviewed and **kept as-is** on
+  2026-12-10; no default was loosened to make the demo pass.
+- Prices are latest stored closes, not live quotes; no fees or
+  slippage are modelled.
+- No ML in Tier 1 (`model_version` is the constant "none-t1");
+  Tier 2/3 features are absent, not stubbed.
+- Single demo user, no authentication — do not expose the API
+  publicly as-is.
+- Simulated trades only; not investment advice.
 
 ## Layout
 
 ```
-data/        raw (git-ignored), processed, metadata (sources, quality report)
+data/        raw (git-ignored, supplied separately), processed, metadata
 backend/     FastAPI app (app/: main, config, db, data, risk, policy, ml, api), tests
-frontend/    React + TypeScript + Vite + Tailwind
-docs/        limitations.md, evaluation.md, demo_script.md (later stages)
-scripts/     Stage 0 fetch + quality-check scripts
+frontend/    React + TypeScript + Vite + Tailwind (4 screens + policy editor)
+docs/        limitations.md, demo_script.md
+scripts/     ingestion, quality checks and per-stage smoke/verification scripts
 ```
 
 ## Notes

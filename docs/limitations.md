@@ -1,5 +1,11 @@
 # Limitations
 
+> The sections below were written stage by stage as the project was
+> built; a few describe what was true at that stage (e.g. Stage 1's
+> "only /health is implemented"). The **Final Tier 1 summary** at the
+> end of this file is the current, consolidated statement and
+> supersedes those stage notes wherever they differ.
+
 ## Stage 0 (2026-12-10, data supplied by Danial)
 
 - **KSE-100 index data is missing.** Danial's upload contained 15 stock
@@ -209,3 +215,73 @@
   Raising the stock limit to 0.45 creates policy v2 as in the demo,
   but the OGDC trade still fails the sector and drawdown rules on
   real data. The UI shows the API's actual results, unadjusted.
+
+## Final Tier 1 summary (2026-12-10, consolidated)
+
+This is the current state of the finished Tier 1 system; it
+supersedes the stage-by-stage notes above where they differ.
+
+- **Data coverage and licensing.** 15 PSX symbols (OGDC, PPL, POL,
+  HBL, MEBL, UBL, MCB, LUCK, MLCF, DGKC, FFC, EFERT, SYS, TRG, HUBC),
+  daily OHLCV from 2016-12-13 to 2026-12-09 (37,119 rows), downloaded
+  by Danial on his own PC with psxdata from the PSX data portal and
+  supplied as CSVs. PSX restricts redistribution of its data: the raw
+  CSVs are **not in git** (git-ignored), are used for this demo only,
+  and must be supplied separately and placed in
+  `data/raw/psx_prices/` before ingestion can run — a fresh clone of
+  the repository on its own therefore cannot ingest or run the demo
+  until those files are placed there (see README).
+- **KSE-100 index is missing; beta is unavailable.** No index file
+  was ever supplied. The `index_prices` table exists and is empty,
+  `beta_vs_kse100` is reported as null with an explanatory note, and
+  index-relative features cannot run. The `beta` function itself is
+  implemented and unit-tested on synthetic data; no index data has
+  been fabricated.
+- **Unadjusted price jumps.** 8 single-day moves over 15% (worst:
+  SYS -81.00% on 2025-06-02) are flagged as likely splits/bonus
+  issues but **not adjusted** (`adjusted_flag` is False everywhere),
+  because no reliable adjustment data exists. Those returns flow
+  into volatility, VaR/CVaR and drawdown and inflate them.
+- **The drawdown breach, and Danial's decision.** The demo
+  portfolio's all-history (2016-2026) max drawdown is about 0.486,
+  above the default policy's 0.15 `max_drawdown` limit, so under the
+  untouched default policy trades are rejected on `max_drawdown` as
+  well as on any exposure breach — including the roadmap section 12
+  demo's LUCK buy, which is rejected on drawdown alone rather than
+  approved as the roadmap's arithmetic expects. On **2026-12-10
+  Danial explicitly decided to keep the strict default drawdown rule
+  as-is** — no policy default and no risk lookback was changed to
+  make the demo pass. `docs/demo_script.md` presents the demo with
+  these real outcomes and a plain-language explanation.
+- **No fees, no slippage.** All values, trade conversions and the
+  reconstructed portfolio history ignore transaction costs.
+- **Last-close pricing, not live quotes.** Every price is the latest
+  available close in the local data store (2026-12-09 for the
+  current data). The system has no live feed; the frozen local data
+  is a deliberate design choice so the demo never depends on network
+  access.
+- **No ML in Tier 1.** Tier 1 contains no machine-learning model at
+  all: `model_version` on every decision is the documented constant
+  "none-t1", soft warnings are an empty list from the API (the UI
+  rendering for them exists but is unexercised), and there are no
+  volatility forecasts, anomaly models or stress tests — those are
+  Tier 2 and were not built or stubbed with fake output. The
+  `is_anomaly` column in the raw CSVs came with psxdata's output; it
+  is not a model result of this system, is not stored in the
+  database, and is not used in any Tier 1 decision. Any future
+  anomaly evaluation (Tier 2) would have only proxy labels, never
+  ground truth, per roadmap section 13.
+- **Simulated trading only.** The system never places real orders,
+  holds no broker connection, and gives no investment advice. The
+  frontend states this on every screen.
+- **Single demo user; no authentication.** Authentication was
+  explicitly cut for the MVP (roadmap sections 0 and 10). Every API
+  endpoint operates on the one demo portfolio; there is no per-user
+  isolation, and the API must not be exposed publicly as-is.
+- **Other standing limitations** (detailed in the stage sections
+  above): the risk lookback is the full aligned history with today's
+  weights held fixed; SQLite locking guarantees are single-file /
+  threaded-evaluator scope only; the holdings endpoint is an edit,
+  not a trade; decision detail in the UI is limited to the fields
+  the history endpoint returns; the frontend production bundle is a
+  single ~618 kB chunk (no code-splitting).
