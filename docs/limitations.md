@@ -106,3 +106,51 @@
   not necessarily hold these positions.
 - HHI is the sum of squared *stock* exposures (fractions of total
   portfolio value); cash is not counted as a holding in the HHI.
+
+## Stage 4 (2026-12-10)
+
+- **Decision persistence is one locked transaction.** Evaluation,
+  decision storage and (for approvals) applying the trade happen in a
+  single SQLite transaction opened with `BEGIN IMMEDIATE`, so the
+  holdings read at evaluation are the holdings the decision is based
+  on, and a concurrent evaluator waits on the write lock instead of
+  reading stale holdings. This guarantee is proven by the Stage 4
+  tests only for threaded evaluators on one file database with a busy
+  timeout; it says nothing about multi-process deployments or other
+  databases. SQLite remains a single-writer store.
+- **Evaluation alone never mutates anything.** `evaluate_trade` is a
+  pure function. Holdings and cash change only inside
+  `evaluate_and_persist_decision`, and only when the decision is
+  APPROVED. A `trades` row is written for every evaluation (approved
+  or rejected) so each decision record can reference its proposed
+  trade; a rejected trade's row does not mean it was executed.
+- **Value-based seed quantities.** The demo seed stores quantities
+  derived from target market values at the latest close (quantity =
+  value / latest close, avg_cost = that close; roadmap section 12
+  note), so seeded quantities are fractional (e.g. OGDC 849.502192
+  shares). Trades in the engine are by share quantity at the latest
+  close; a trade may alternatively be specified by PKR value, which
+  is converted at the same price.
+- **model_version is "none-t1".** Tier 1 has no ML model in the
+  decision path. Soft warnings are passed in by callers and stored
+  separately from hard-rule results; they can never reject a trade.
+  Tier 2 will introduce a real model version.
+- **VaR / drawdown rules fail closed without history.** If a policy
+  enables `max_var_95` or `max_drawdown` but the caller supplies no
+  usable price/return history, the rule is reported `not_evaluated`
+  and the trade is rejected. Setting a limit to None disables the
+  rule explicitly (reported `skipped`); the pure-arithmetic tests use
+  that, as roadmap section 9 allows.
+- **The seeded demo portfolio already breaches max_drawdown on the
+  real data.** Its reconstructed all-history max drawdown is about
+  0.486 (Stage 3), above the default 0.15 limit, because the Stage 3
+  lookback is the full 2016-2026 common history including the
+  unadjusted jumps. With the default policy, trades that leave that
+  drawdown in place are rejected on `max_drawdown` as well as on any
+  exposure breach; that is the rules working as written on this
+  lookback, not an engine error, and it is why the arithmetic tests
+  disable the drawdown rule.
+- **Decisions are append-only in application code.** There is no
+  update or delete function for decision rows anywhere in the
+  codebase; the Stage 4 tamper test writes to a decision row directly
+  via SQLAlchemy only to prove `verify_decision` catches it.
