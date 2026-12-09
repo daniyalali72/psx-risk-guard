@@ -98,7 +98,7 @@ no Tier 1 endpoint changes shape.
 **Current (verified in repo, 2026-12-10):**
 - Backend (`backend/requirements.txt`): fastapi, uvicorn,
   sqlalchemy, pydantic, pandas, numpy, scipy, scikit-learn, pytest,
-  httpx
+  httpx, xgboost (added in Stage 7)
 - Frontend (`frontend/package.json`): react, react-dom, recharts
   (+ Vite/Tailwind/TypeScript tooling)
 
@@ -120,3 +120,38 @@ verified by a real install + test at that stage):**
 - KSE-100 index file still missing → beta remains unavailable until
   supplied. No stage in the new plan depends on fabricating it;
   Stage 12 uses it only if it exists.
+
+## 7. Database (updated 2026-12-10, Stage 7 stabilization)
+
+The real database `data/psx_riskguard.db` now carries the **full
+schema** — all nine tables defined in `backend/app/db/models.py`:
+
+- Stage 2 (market data): `stocks` (15), `prices` (37,119),
+  `returns` (37,104), `index_prices` (0 — no KSE-100 supplied)
+- Stage 4 (portfolio): `portfolios`, `holdings`, `policies`,
+  `trades`, `decisions`
+
+**How it got there:** the DB was originally built by Stage 2
+ingestion only, so the Stage 4 tables existed solely in seeded
+test/demo copies and the portfolio/risk/trade endpoints failed
+against the real DB. The Stage 7 stabilization fixed this with
+`scripts/migrate_stage4_tables.py`, which creates *only* missing
+tables from the SQLAlchemy models, never drops or alters existing
+tables, verifies pre-existing row counts before/after, and is
+idempotent. The demo portfolio was then seeded into the real DB
+(id=1, PKR 1,000,000, default policy v1). Full details:
+`docs/STAGE7_STABILIZATION_REPORT.md`.
+
+**Backup practice (now standard for any real-DB change):** copy the
+DB to `data/backups/psx_riskguard_<timestamp>_<reason>.db` and
+record its checksum *before* migrating; restore from that copy if
+verification fails — never improvise a destructive fix. The
+pre-migration backup for this change is
+`data/backups/psx_riskguard_20261209_211043_pre_stage4_migration.db`
+(md5 `03a39a15567c5683274efdfdfde5daa1`).
+
+Note: there is no migration framework (no Alembic) — schema creation
+is `Base.metadata.create_all` (checkfirst) via the loader, the seed,
+and the migration script above. That is adequate for this
+single-file SQLite design; any future schema *change* to an existing
+table would need a new, equally careful migration script.

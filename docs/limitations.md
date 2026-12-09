@@ -334,3 +334,43 @@ results in `docs/STAGE7_EVALUATION.md`) adds these limitations:
   ("none-t1") are unchanged. The risk-classification bands
   (LOW < 0.20, MEDIUM 0.20–0.35, HIGH > 0.35 annualised) are
   heuristic display labels, not policy limits and not advice.
+
+## Stage 7 stabilization (2026-12-10) — newly confirmed limitations
+
+- **Model cache is per-process and warms up per symbol.** The
+  in-process forecast cache lives and dies with the server process:
+  after any restart, the first request per symbol retrains (~4 s
+  measured for OGDC; ~14 s for a cold all-15 summary), then repeats
+  are ~0.04 s. Nothing about the model is persisted between runs;
+  reproducibility rests on the fixed seeds/parameters (verified:
+  re-running `scripts/stage7_evaluate.py` regenerated
+  `docs/stage7_evaluation_results.json` byte-for-byte, md5
+  `82adcd720f5b1c36270aaea48d21e5ba`).
+- **`vol_change` convention on a zero previous volume.** If a day's
+  previous-day volume were 0, the feature is set to 0.0 rather than
+  NaN (division is undefined). The real data has zero zero-volume
+  days (Stage 0), so this convention never triggers on the current
+  dataset; it is recorded here rather than changed, to keep the
+  Stage 7 metrics exactly as evaluated.
+- **Cache invalidation is coarse.** The cache key is (row count,
+  last date) per symbol: a re-ingest that changed historical values
+  without changing either would not invalidate a cached forecast
+  until restart. Ingestion is append-style in this project, so the
+  risk is theoretical; noted for future stages.
+- **Concurrent cold requests may duplicate training.** The cache
+  check/store is locked, but training happens outside the lock, so
+  two simultaneous first requests for the same symbol can both train
+  (same deterministic result; the later store wins). Harmless, but
+  it means cold-start latency under concurrency is not improved by
+  the lock.
+- **The real database now contains verification records.** The
+  stabilization E2E run seeded the demo portfolio into the real DB
+  and evaluated one trade (decision id 1, OGDC BUY PKR 150,000 →
+  REJECTED), which is stored in the real decision log by design
+  (append-only). Portfolio/risk endpoints require the Stage 4
+  tables; a pre-migration database (Stage 2 tables only) still
+  cannot serve them — `scripts/migrate_stage4_tables.py` is the
+  supported fix, with a backup first.
+- **No headless visual render was performed** in the stabilization
+  E2E: frontend verification is HTTP-level (app served, API proxied),
+  the same standard as Stages 5–6.
