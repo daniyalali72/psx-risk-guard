@@ -285,3 +285,52 @@ supersedes the stage-by-stage notes above where they differ.
   not a trade; decision detail in the UI is limited to the fields
   the history endpoint returns; the frontend production bundle is a
   single ~618 kB chunk (no code-splitting).
+
+## Stage 7 additions — volatility forecasting limitations (2026-12-10)
+
+The XGBoost volatility forecaster (Stage 7, `docs/STAGE7_PLAN.md`,
+results in `docs/STAGE7_EVALUATION.md`) adds these limitations:
+
+- **Forecasts are estimates, not guarantees.** Every API response
+  carries the disclaimer, and the Dashboard labels the section
+  "estimates". Test-split MAE is roughly 0.13–0.28 of annualised
+  volatility — daily volatility is intrinsically noisy and the
+  forecast error is large relative to the quantity forecast.
+- **Realised-volatility proxies, not true volatility.** The 1-day
+  target is a single absolute return (|r| × √252) and the 5-day
+  target is the standard deviation of only five returns; both are
+  noisy proxies for latent volatility. Model and baseline are scored
+  against the same proxies, so the comparison is fair, but neither
+  target is "the" volatility.
+- **The model does not beat the baseline for every symbol.** On the
+  chronological test split XGBoost beats the rolling-21-day baseline
+  on 14/15 symbols (1-day) and 13/15 (5-day); **POL loses on both
+  horizons and MEBL at 5 days** in the test period. Walk-forward
+  averaging over the full decade favours the model on all 15 —
+  performance is period-dependent (regime change), and a future
+  regime can reverse the ranking again.
+- **Training data contains the unadjusted jumps.** The 8 flagged
+  >15% single-day moves (likely splits/bonus issues, Stage 0/2) are
+  in the training and test data unadjusted, exactly as in Tier 1.
+  They inflate targets and features around those dates and flatter
+  or punish model and baseline unevenly (notably SYS and UBL, whose
+  large test-split "wins" are partly event-driven).
+- **Fixed hyperparameters, no per-symbol tuning.** One documented
+  XGBoost configuration is used for all symbols/horizons; tuning per
+  symbol on the test period would be leakage, so none was done.
+  Better per-symbol results are likely possible and are knowingly
+  left on the table.
+- **Train-on-demand, in-process cache.** Models retrain on the first
+  request after a restart or a data change (first per-symbol request
+  ~2–4 s; the all-symbols summary ~15 s cold, then cached). No model
+  artefacts are persisted or versioned on disk; `model_version`
+  ("xgb-vol-v1") identifies the code + configuration, not a stored
+  binary.
+- **Minimum history.** Symbols with fewer than 250 usable supervised
+  rows get a 422 `insufficient_history` response instead of a
+  forecast, and are omitted from the all-symbols summary.
+- **Forecasts never affect decisions.** The policy engine does not
+  read the ML module; trade decisions and their `model_version`
+  ("none-t1") are unchanged. The risk-classification bands
+  (LOW < 0.20, MEDIUM 0.20–0.35, HIGH > 0.35 annualised) are
+  heuristic display labels, not policy limits and not advice.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
-import { api, pct, pkr, type HistoryItem, type Policies, type RiskReport } from '../api'
+import { api, pct, pkr, type HistoryItem, type Policies, type RiskReport, type VolatilitySummary } from '../api'
 import { DecisionBadge, Empty, ErrorBox, FractionBars, Loading, Section, Stat } from '../components'
 import PolicyEditor from './PolicyEditor'
 
@@ -211,6 +211,82 @@ export default function Dashboard() {
       <Section title="Policy editor">
         <PolicyEditor onSaved={load} />
       </Section>
+
+      <VolatilityForecastSection />
     </div>
+  )
+}
+
+// Stage 7 (additive): ML volatility forecasts. This section fetches
+// independently of the main Dashboard data — if the ML endpoint is
+// unavailable the section shows its own message and the rest of the
+// Dashboard is unaffected. Forecasts are estimates for information
+// only: they are not policy limits and never influence trade
+// decisions (the backend policy engine does not read them).
+function VolatilityForecastSection() {
+  const [summary, setSummary] = useState<VolatilitySummary | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    api
+      .volatilityForecasts()
+      .then(setSummary)
+      .catch(() => setFailed(true))
+  }, [])
+
+  return (
+    <Section title="Volatility forecasts (Stage 7 — estimates)">
+      {failed ? (
+        <Empty>Volatility forecasts are unavailable right now. The rest of the dashboard is unaffected.</Empty>
+      ) : !summary ? (
+        <Loading label="Training volatility models and loading forecasts…" />
+      ) : summary.symbols.length === 0 ? (
+        <Empty>No symbol has enough history for a volatility forecast.</Empty>
+      ) : (
+        <>
+          <div className="overflow-x-auto rounded-lg border border-neutral-800">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-neutral-800/60 text-xs uppercase text-neutral-400">
+                <tr>
+                  <th className="px-3 py-2">Symbol</th>
+                  <th className="px-3 py-2">Historical vol (21d)</th>
+                  <th className="px-3 py-2">Predicted vol (next day)</th>
+                  <th className="px-3 py-2">Predicted vol (next 5 days)</th>
+                  <th className="px-3 py-2">Risk class (1d forecast)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {summary.symbols.map((s) => (
+                  <tr key={s.symbol} className="border-t border-neutral-800">
+                    <td className="px-3 py-2 font-medium text-neutral-100">{s.symbol}</td>
+                    <td className="px-3 py-2 text-neutral-300">{pct(s.historical_volatility)}</td>
+                    <td className="px-3 py-2 text-neutral-300">{pct(s.predicted_volatility_1d)}</td>
+                    <td className="px-3 py-2 text-neutral-300">{pct(s.predicted_volatility_5d)}</td>
+                    <td className="px-3 py-2">
+                      <span
+                        className={`rounded px-2 py-0.5 text-xs font-semibold ${
+                          s.risk_classification === 'HIGH'
+                            ? 'bg-red-950 text-red-300'
+                            : s.risk_classification === 'MEDIUM'
+                              ? 'bg-amber-950 text-amber-300'
+                              : 'bg-emerald-950 text-emerald-300'
+                        }`}
+                      >
+                        {s.risk_classification}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs text-neutral-500">
+            Model: {summary.model_version} (XGBoost, trained on each symbol's stored history). Risk classes
+            use heuristic bands — LOW below 20%, MEDIUM 20–35%, HIGH above 35% annualised volatility — and are
+            not policy limits. {summary.disclaimer}
+          </p>
+        </>
+      )}
+    </Section>
   )
 }

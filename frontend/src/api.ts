@@ -150,6 +150,24 @@ export interface VerifyResult {
   recomputed_decision: string
 }
 
+// ---- Stage 7: ML volatility forecasts (estimates, never trade rules) ----
+
+export interface VolatilitySummaryItem {
+  symbol: string
+  as_of: string
+  historical_volatility: number
+  predicted_volatility_1d: number
+  predicted_volatility_5d: number
+  risk_classification: 'LOW' | 'MEDIUM' | 'HIGH'
+  model_version: string
+}
+
+export interface VolatilitySummary {
+  symbols: VolatilitySummaryItem[]
+  model_version: string
+  disclaimer: string
+}
+
 export class ApiClientError extends Error {
   code: string
   constructor(message: string, code = 'network_error') {
@@ -207,6 +225,7 @@ export const api = {
   evaluate: (body: { symbol: string; side: string; quantity?: number; value?: number }) =>
     request<EvaluateResult>('/api/trades/evaluate', { method: 'POST', body: JSON.stringify(body) }),
   history: (limit = 50) => request<HistoryItem[]>(`/api/trades/history?limit=${limit}`),
+  volatilityForecasts: () => request<VolatilitySummary>('/api/ml/volatility'),
   verify: (decisionId: number) => request<VerifyResult>(`/api/trades/${decisionId}/verify`),
 }
 

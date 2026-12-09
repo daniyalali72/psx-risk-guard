@@ -12,8 +12,19 @@ gives investment advice.**
 
 Build status: **Tier 1 complete** (Stages 0–6 plus final hardening —
 see the `BUILD_REPORT_STAGE*.md` files, `BUILD_REPORT_FINAL_TIER1.md`
-and `STAGE0_REPORT.md`). Tier 2 (ML volatility forecasting, anomaly
-detection, stress testing) and Tier 3 have **not** been built.
+and `STAGE0_REPORT.md`). **Stage 7 (AI volatility forecasting)
+complete** — see `BUILD_REPORT_STAGE7.md` and
+`docs/STAGE7_EVALUATION.md`. Stages 8–13 have not been built.
+
+**Scope (final, revised 2026-12-10):** there is **no blockchain** in
+this project — no Solidity, Hardhat, Ethers.js or smart contracts,
+in the code or in any plan. Development continues with Stages 7–13
+in `docs/ROADMAP_V2.md` (volatility forecasting, Isolation Forest
+anomaly detection, stress testing, SHAP, portfolio optimization,
+advanced risk analytics), under the architecture in
+`docs/ARCHITECTURE.md`. Tier 1 functionality — including the
+append-only decision log and tamper verification — is preserved
+unchanged.
 
 ## Architecture
 
@@ -32,15 +43,22 @@ local price store → risk metrics → policy engine (hard rules)
   exposures, risk contributions, 0–100 risk score (Stage 3).
 - `backend/app/policy/` — versioned policies, the trade-evaluation
   engine, and the locked decision log with `verify_decision`
-  (Stage 4). Hard rules can reject; soft warnings (Tier 2 ML) can
-  only warn — Tier 1 has no ML, so warnings are an empty list.
-- `backend/app/api/` — the REST endpoints below (Stage 5).
+  (Stage 4). Hard rules can reject; soft warnings can only warn —
+  trade evaluation still has no ML input (Stage 7 forecasts are
+  served separately and never enter decisions), so warnings remain
+  an empty list.
+- `backend/app/ml/` — XGBoost volatility forecasting (Stage 7):
+  feature engineering, chronological + walk-forward evaluation,
+  per-symbol forecast service. Deliberately not imported by the
+  risk or policy engines.
+- `backend/app/api/` — the REST endpoints below (Stage 5; ML
+  endpoints added in Stage 7).
 - `frontend/` — Dashboard, Portfolio, Trade Simulator and Decision
   History screens, plus a policy editor (Stage 6).
 
 Stack: Python 3.11+, FastAPI, SQLAlchemy, SQLite, pandas, NumPy,
-SciPy, scikit-learn (listed for Tier 2; Tier 1 does not use it),
-pytest. Frontend: React, TypeScript, Vite, Tailwind, Recharts.
+SciPy, scikit-learn, XGBoost (Stage 7), pytest. Frontend: React,
+TypeScript, Vite, Tailwind, Recharts.
 
 ## Data: sources and licensing
 
@@ -172,10 +190,45 @@ Errors use one JSON shape everywhere, including validation errors:
 a `details` list). CORS is enabled for the frontend dev origin
 (`http://localhost:5173`, configurable via `CORS_ORIGINS`).
 
-The Tier 2 endpoints (`POST /api/risk/stress-test`,
-`GET /api/ml/volatility/{symbol}`, `GET /api/ml/anomalies/{symbol}`)
-are **not implemented** — they belong to Tier 2 (roadmap section 10)
-and are left out entirely rather than stubbed with fake responses.
+The remaining later-stage endpoints (`POST /api/risk/stress-test`,
+`GET /api/ml/anomalies/{symbol}`) are **not implemented** — they
+belong to Stages 9 and 8 respectively and are left out entirely
+rather than stubbed with fake responses.
+
+### ML volatility forecasts (Stage 7)
+
+| Endpoint | Function |
+|---|---|
+| `GET /api/ml/volatility` | Forecast summary for every symbol: historical (21d) volatility, predicted volatility for the next 1 and 5 trading days, risk classification, model version |
+| `GET /api/ml/volatility/{symbol}` | Full forecast for one symbol, including per-horizon evaluation metrics (test/validation MAE & RMSE for the model vs the rolling-volatility baseline), split dates, training window and the estimate disclaimer. 404 for an unknown symbol; 422 `insufficient_history` when a symbol has too little usable history |
+
+The model is XGBoost (`model_version: "xgb-vol-v1"`), one regressor
+per symbol per horizon, trained on demand from the stored prices and
+cached in-process. Forecasts are **statistical estimates, not
+guaranteed future outcomes**, and they never influence trade
+decisions — the policy engine does not read them. Risk
+classifications use heuristic annualised-volatility bands
+(LOW < 0.20, MEDIUM 0.20–0.35, HIGH > 0.35); they are display labels,
+not policy limits. Full methodology and honest per-symbol results:
+`docs/STAGE7_PLAN.md` and `docs/STAGE7_EVALUATION.md`.
+
+Example (abridged, real values for OGDC at the time of writing):
+
+```json
+{
+  "symbol": "OGDC",
+  "historical_volatility": 0.1299,
+  "as_of": "2026-12-09",
+  "forecasts": [
+    {"horizon_days": 1, "predicted_volatility": 0.2243,
+     "baseline_volatility": 0.1299, "risk_classification": "MEDIUM"},
+    {"horizon_days": 5, "predicted_volatility": 0.2708,
+     "baseline_volatility": 0.1299, "risk_classification": "MEDIUM"}
+  ],
+  "model_version": "xgb-vol-v1",
+  "disclaimer": "Volatility forecasts are statistical estimates based on historical data, not guaranteed future outcomes."
+}
+```
 
 ## Known limitations (summary)
 
@@ -192,8 +245,12 @@ Full details in `docs/limitations.md`. In short:
   2026-12-10; no default was loosened to make the demo pass.
 - Prices are latest stored closes, not live quotes; no fees or
   slippage are modelled.
-- No ML in Tier 1 (`model_version` is the constant "none-t1");
-  Tier 2/3 features are absent, not stubbed.
+- Decisions carry `model_version` "none-t1" — trade evaluation uses
+  no ML. Stage 7's XGBoost volatility forecasts live behind their
+  own endpoints (`model_version` "xgb-vol-v1") and never influence
+  decisions; later-stage features (anomalies, stress tests) are
+  absent, not stubbed. Forecast limitations are in
+  `docs/limitations.md` and `docs/STAGE7_EVALUATION.md`.
 - Single demo user, no authentication — do not expose the API
   publicly as-is.
 - Simulated trades only; not investment advice.
