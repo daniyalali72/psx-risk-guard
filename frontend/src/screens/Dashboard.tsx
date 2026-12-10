@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, pct, pkr, type AnomalySummary, type HistoryItem, type Policies, type RiskReport, type VolatilitySummary } from '../api'
+import { api, pct, pkr, type AnomalySummary, type HistoryItem, type Policies, type RiskReport, type StressPortfolio, type StressResult, type StressScenario, type VolatilitySummary } from '../api'
 import { DecisionBadge, Empty, ErrorBox, FractionBars, Loading, Section, Stat } from '../components'
 import PolicyEditor from './PolicyEditor'
 
@@ -215,6 +215,8 @@ export default function Dashboard() {
       <VolatilityForecastSection />
 
       <AnomalyDetectionSection />
+
+      <StressTestingSection />
     </div>
   )
 }
@@ -442,6 +444,246 @@ function AnomalyDetectionSection() {
             Model: {summary.model_version} (Isolation Forest per stock, trained on each symbol's stored
             history). {summary.score_note} {summary.disclaimer}
           </p>
+        </>
+      )}
+    </Section>
+  )
+}
+
+// Stage 9 (additive): portfolio stress testing. Deterministic
+// hypothetical scenarios computed read-only by the backend — NOT
+// predictions, and never connected to trade approval. Like the
+// Stage 7/8 sections, this fetches independently of the main
+// Dashboard data: a stress-endpoint failure shows its own message
+// and leaves the rest of the Dashboard unaffected.
+const STRESS_TYPE_LABELS: Record<string, string> = {
+  market: 'Market-wide shocks',
+  sector: 'Sector shocks',
+  stock: 'Single-stock shocks',
+  combined: 'Combined scenarios',
+  historical_stock: 'Historical stock scenarios (observed declines)',
+}
+
+function StressTestingSection() {
+  const [portfolio, setPortfolio] = useState<StressPortfolio | null>(null)
+  const [scenarios, setScenarios] = useState<StressScenario[]>([])
+  const [selectedId, setSelectedId] = useState<string>('')
+  const [result, setResult] = useState<StressResult | null>(null)
+  const [chartData, setChartData] = useState<{ name: string; loss_pct: number; loss: number }[]>([])
+  const [failed, setFailed] = useState(false)
+  const [running, setRunning] = useState(false)
+  const [runError, setRunError] = useState<string | null>(null)
+
+  useEffect(() => {
+    Promise.all([api.stressPortfolio(), api.stressScenarios()])
+      .then(([p, s]) => {
+        setPortfolio(p)
+        setScenarios(s.scenarios)
+        if (s.scenarios.length > 0) setSelectedId(s.scenarios[0].scenario_id)
+        // Comparison chart: headline scenarios (all types except the
+        // per-stock magnitude variants, which are run via the selector).
+        const headline = s.scenarios.filter((x) => x.type !== 'stock')
+        return Promise.all(
+          headline.map((x) =>
+            api
+              .stressRun({ scenario_id: x.scenario_id })
+              .then((r) => ({ name: x.scenario_id, loss_pct: r.loss_fraction * 100, loss: r.loss }))
+              .catch(() => null),
+          ),
+        )
+      })
+      .then((rows) => {
+        if (rows) setChartData(rows.filter((r): r is NonNullable<typeof r> => r !== null))
+      })
+      .catch(() => setFailed(true))
+  }, [])
+
+  const run = () => {
+    if (!selectedId) return
+    setRunning(true)
+    setRunError(null)
+    api
+      .stressRun({ scenario_id: selectedId })
+      .then(setResult)
+      .catch((e: Error) => setRunError(e.message))
+      .finally(() => setRunning(false))
+  }
+
+  const selected = scenarios.find((s) => s.scenario_id === selectedId)
+  const types = [...new Set(scenarios.map((s) => s.type))]
+
+  return (
+    <Section title="Portfolio Stress Testing">
+      <p className="mb-3 rounded-lg border border-amber-900 bg-amber-950/40 p-3 text-sm text-amber-200">
+        Scenario estimates are hypothetical stress calculations, not predictions of future market
+        performance.
+      </p>
+      {failed ? (
+        <Empty>Stress testing is unavailable right now. The rest of the dashboard is unaffected.</Empty>
+      ) : !portfolio ? (
+        <Loading label="Loading stress-testing scenarios…" />
+      ) : portfolio.holdings.length === 0 ? (
+        <Empty>
+          This portfolio has no holdings, so there is nothing to stress. Add holdings first, then
+          run a scenario.
+        </Empty>
+      ) : (
+        <>
+          <div className="mb-4 grid gap-3 sm:grid-cols-3">
+            <Stat label="Current portfolio value" value={pkr(portfolio.total_value)} />
+            <Stat label="Cash (not shocked)" value={pkr(portfolio.cash)} sub={pct(portfolio.cash_fraction)} />
+            <Stat
+              label="Worst observed portfolio drawdown (history)"
+              value={pct(portfolio.historical_context.portfolio_max_drawdown)}
+              sub="Observed history — context only, not a scenario"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1 text-sm text-neutral-300">
+              Scenario (type and magnitude)
+              <select
+                className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-neutral-100"
+                value={selectedId}
+                onChange={(e) => setSelectedId(e.target.value)}
+              >
+                {types.map((t) => (
+                  <optgroup key={t} label={STRESS_TYPE_LABELS[t] ?? t}>
+                    {scenarios
+                      .filter((s) => s.type === t)
+                      .map((s) => (
+                        <option key={s.scenario_id} value={s.scenario_id}>
+                          {s.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            <button
+              className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              onClick={run}
+              disabled={running || !selectedId}
+            >
+              {running ? 'Running…' : 'Run stress test'}
+            </button>
+          </div>
+          {selected && (
+            <p className="mt-2 text-xs text-neutral-500">
+              Assumptions: {selected.assumptions.join(' ')}
+            </p>
+          )}
+          {runError && (
+            <div className="mt-3">
+              <ErrorBox error={new Error(runError)} />
+            </div>
+          )}
+
+          {result && (
+            <div className="mt-5">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Stat label="Scenario loss" value={pkr(result.loss)} sub={pct(result.loss_fraction)} />
+                <Stat label="Value before stress" value={pkr(result.portfolio_value_before)} />
+                <Stat label="Value after stress" value={pkr(result.portfolio_value_after)} />
+              </div>
+              <p className="mt-2 text-xs text-neutral-500">
+                Worst-affected holding:{' '}
+                {result.worst_holding
+                  ? `${result.worst_holding.symbol} (${pkr(result.worst_holding.loss)} scenario loss)`
+                  : '—'}
+                {' · '}Largest sector contribution:{' '}
+                {result.largest_sector_contribution
+                  ? `${result.largest_sector_contribution.sector} (${pct(result.largest_sector_contribution.contribution_fraction)} of the scenario loss)`
+                  : '—'}
+                {' · '}
+                {result.metrics_not_recalculated.note}
+              </p>
+
+              <h3 className="mb-2 mt-5 text-sm font-semibold text-neutral-200">Holding-level impact</h3>
+              <div className="overflow-x-auto rounded-lg border border-neutral-800">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-neutral-800/60 text-xs uppercase text-neutral-400">
+                    <tr>
+                      <th className="px-3 py-2">Symbol</th>
+                      <th className="px-3 py-2">Sector</th>
+                      <th className="px-3 py-2">Value before</th>
+                      <th className="px-3 py-2">Value after</th>
+                      <th className="px-3 py-2">Scenario loss</th>
+                      <th className="px-3 py-2">Loss %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.holdings.map((h) => (
+                      <tr key={h.symbol} className="border-t border-neutral-800">
+                        <td className="px-3 py-2 font-medium text-neutral-100">{h.symbol}</td>
+                        <td className="px-3 py-2 text-neutral-300">{h.sector}</td>
+                        <td className="px-3 py-2 text-neutral-300">{pkr(h.value_before)}</td>
+                        <td className="px-3 py-2 text-neutral-300">{pkr(h.value_after)}</td>
+                        <td className="px-3 py-2 text-neutral-300">{pkr(h.loss)}</td>
+                        <td className="px-3 py-2 text-neutral-300">{pct(h.loss_fraction)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <h3 className="mb-2 mt-5 text-sm font-semibold text-neutral-200">Sector-level impact</h3>
+              <div className="overflow-x-auto rounded-lg border border-neutral-800">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-neutral-800/60 text-xs uppercase text-neutral-400">
+                    <tr>
+                      <th className="px-3 py-2">Sector</th>
+                      <th className="px-3 py-2">Value before</th>
+                      <th className="px-3 py-2">Value after</th>
+                      <th className="px-3 py-2">Scenario loss</th>
+                      <th className="px-3 py-2">Share of total loss</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.sectors.map((s) => (
+                      <tr key={s.sector} className="border-t border-neutral-800">
+                        <td className="px-3 py-2 font-medium text-neutral-100">{s.sector}</td>
+                        <td className="px-3 py-2 text-neutral-300">{pkr(s.value_before)}</td>
+                        <td className="px-3 py-2 text-neutral-300">{pkr(s.value_after)}</td>
+                        <td className="px-3 py-2 text-neutral-300">{pkr(s.loss)}</td>
+                        <td className="px-3 py-2 text-neutral-300">{pct(s.contribution_fraction)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {chartData.length > 0 && (
+            <>
+              <h3 className="mb-2 mt-6 text-sm font-semibold text-neutral-200">
+                Scenario loss comparison (headline scenarios)
+              </h3>
+              <div className="h-72 rounded-lg border border-neutral-800 bg-neutral-900 p-2">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#262626" />
+                    <XAxis dataKey="name" stroke="#a3a3a3" fontSize={10} interval={0} angle={-30} textAnchor="end" height={70} />
+                    <YAxis stroke="#a3a3a3" fontSize={12} tickFormatter={(v: number) => `${v.toFixed(1)}%`} />
+                    <Tooltip
+                      formatter={(value, _name, item) => [
+                        `${Number(value).toFixed(2)}% (${pkr((item?.payload as { loss?: number })?.loss)})`,
+                        'Scenario loss',
+                      ]}
+                      contentStyle={{ backgroundColor: '#171717', border: '1px solid #404040', color: '#f5f5f5' }}
+                    />
+                    <Bar dataKey="loss_pct" fill="#f59e0b" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <p className="mt-2 text-xs text-neutral-500">
+                Each bar is the scenario loss for that hypothetical scenario, as a percentage of
+                the current portfolio value. Per-stock magnitude variants are available in the
+                selector above and are not charted.
+              </p>
+            </>
+          )}
         </>
       )}
     </Section>

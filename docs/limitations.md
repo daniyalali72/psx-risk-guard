@@ -493,3 +493,49 @@ results in `docs/STAGE7_EVALUATION.md`) adds these limitations:
   approved and are not implemented. The forest still
   under-ranks single-feature extremes (audit Q5) — unchanged,
   because fixing it would change the model.
+
+## Stage 9 (2026-12-10) — stress testing limitations
+
+- **Uniform shock is a simplification.** The market scenarios apply
+  the same percentage fall to every holding. Real stocks do not all
+  move together or by the same amount; the scenario is a transparent
+  "what if everything fell X%" calculation, not a model of how a
+  crash would actually unfold, and it does not claim every stock
+  moves exactly with any index.
+- **No beta-based sensitivities.** Shocks are not scaled by each
+  stock's historical sensitivity to the market, because no KSE-100
+  index series exists in this system (beta is unavailable — see
+  Stage 3). Inventing sensitivities would be fabrication; if index
+  data is ever supplied, beta-scaled shocks could be added as a
+  separately labelled advanced analysis, never silently replacing
+  the uniform calculation.
+- **Historical scenarios are single-stock observations.** Each
+  replays one stock's own worst observed peak-to-trough decline as
+  a shock on today's holding. They do not establish that a
+  market-wide crash of that size happened, and the windows include
+  the 8 unadjusted jumps (likely splits/bonus issues) flagged in
+  Stage 0 — e.g. LUCK's "worst observed decline" window
+  (2025-04-18 to 2025-05-08, -83.6%) contains its -79.5% single-day
+  jump of 2025-04-28, so that scenario is closer to a corporate-
+  action replay than to a market event. Read the per-scenario
+  assumptions, which state the window dates.
+- **VaR / CVaR / max drawdown are not recalculated under a shock.**
+  They are properties of a historical return series; an
+  instantaneous hypothetical price shock creates no new history.
+  Results return them as `null` with an explanatory note. Only
+  exposures are recomputed post-shock (pure arithmetic on stressed
+  values).
+- **Cash is assumed unshocked** and keeps its nominal PKR value in
+  every scenario (no inflation, FX or bank-risk modelling).
+- **No scenario persistence.** Stress runs are computed on read and
+  discarded; there is no `/api/stress/history`. Re-running a
+  scenario after holdings change gives a different (correct, for
+  the new portfolio) result — results are not an audit trail, and
+  unlike decisions they are not stored or verifiable after the fact.
+- **Sector shocks use the stored sector map only.** A holding whose
+  sector classification is missing/empty is grouped under an
+  explicit "Unknown" sector; no classification is ever invented.
+- **Shock caps.** A single shock component is capped at a 95%
+  decline (validation rejects more), and combined shocks are
+  multiplicative — so a combined scenario can never produce a
+  decline above 100% or negative values, by construction.

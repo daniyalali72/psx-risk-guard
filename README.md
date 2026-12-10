@@ -16,7 +16,9 @@ and `STAGE0_REPORT.md`). **Stage 7 (AI volatility forecasting)
 complete** — see `BUILD_REPORT_STAGE7.md` and
 `docs/STAGE7_EVALUATION.md`. **Stage 8 (Isolation Forest anomaly
 detection) complete** — see `BUILD_REPORT_STAGE8.md` and
-`docs/STAGE8_EVALUATION.md`. Stages 9–13 have not been built.
+`docs/STAGE8_EVALUATION.md`. **Stage 9 (portfolio stress testing)
+complete** — see `BUILD_REPORT_STAGE9.md`. Stages 10–13 have not
+been built. Release history: `docs/RELEASE_HISTORY.md`.
 
 **Scope (final, revised 2026-12-10):** there is **no blockchain** in
 this project — no Solidity, Hardhat, Ethers.js or smart contracts,
@@ -276,6 +278,48 @@ Example (abridged, real values for OGDC at the time of writing):
 }
 ```
 
+### Portfolio stress testing (Stage 9)
+
+A deterministic scenario engine — hypothetical shocks, **not
+predictions** — over the current portfolio, valued by the Stage 3
+machinery (quantity x latest stored close). It is read-only: no
+database writes, no trades or decisions are created, and results
+never influence trade approval.
+
+| Endpoint | Function |
+|---|---|
+| `GET /api/stress/scenarios` | The predefined scenario catalogue for the current holdings: market-wide uniform shocks (-5/-10/-15/-20%), per-sector shocks (-10/-15/-20% for each sector actually held), per-stock shocks (-10 to -50% for each holding), two combined scenarios, and one historical scenario per holding |
+| `GET /api/stress/portfolio` | Baseline for the stress section: current values, weights, sector allocation, plus observed historical context (portfolio max drawdown and each stock's worst observed decline) — context only, not scenarios |
+| `POST /api/stress/run` | Run one scenario: `{"scenario_id": "market_20"}`, or typed — `{"type": "market"\|"sector"\|"stock", "magnitude": 0.20, "sector": ..., "symbol": ...}` where `magnitude` is the decline size as a positive fraction in (0, 0.95]. A stock/sector that is not held is a 422; an unknown `scenario_id` is a 404 |
+| `POST /api/stress/combined` | A custom combined scenario: `{"market_shock": 0.10, "sector_shocks": {"Banking": 0.05}, "stock_shocks": {"OGDC": 0.15}}` — each component a fraction in [0, 0.95], sectors/symbols must be held (422 otherwise) |
+
+**How shocks combine — multiplicatively, never additively.** Each
+holding's stressed value is `value x (1 - market) x (1 - its sector
+shock) x (1 - its stock shock)`, each applied at most once. Example:
+PKR 100,000 under a -10% market shock and an additional -5% sector
+shock is `100,000 x 0.90 x 0.95 = 85,500` — a 14.5% decline, not
+15%. Cash is not shocked.
+
+Every result carries the scenario's assumptions, portfolio value
+before/after, the scenario loss in PKR and as `loss_fraction`,
+holding- and sector-level impacts, the worst-affected holding, the
+largest sector contribution, and post-shock exposures (recomputed —
+they are pure arithmetic on stressed values). **VaR, CVaR and max
+drawdown are NOT recalculated** under an instantaneous shock: they
+describe a historical return series, a hypothetical shock creates no
+new history, so they are returned as `null` with a
+`metrics_not_recalculated.note` rather than invented numbers.
+
+Historical scenarios replay one held stock's own worst observed
+peak-to-trough decline (from its stored prices) as a shock on that
+holding. They are labelled as observed individual-stock declines —
+**not** market-wide events; no KSE-100 index history exists in this
+system and none is claimed.
+
+There is deliberately **no `/api/stress/history` endpoint**: stress
+runs are not persisted. Persisting them would need a schema change,
+and no requirement justifies one in this stage.
+
 ## Known limitations (summary)
 
 Full details in `docs/limitations.md`. In short:
@@ -296,8 +340,9 @@ Full details in `docs/limitations.md`. In short:
   own endpoints (`model_version` "xgb-vol-v1") and never influence
   decisions. Stage 8's Isolation Forest anomaly flags live behind
   their own endpoints (`model_version` "iforest-anom-v1") and never
-  influence decisions either; the remaining later-stage feature
-  (stress tests) is absent, not stubbed. Forecast and anomaly
+  influence decisions either. Stage 9's stress tests are
+  deterministic hypothetical scenarios behind their own endpoints
+  and never influence decisions. Forecast and anomaly
   limitations are in `docs/limitations.md`,
   `docs/STAGE7_EVALUATION.md` and `docs/STAGE8_EVALUATION.md`.
 - Single demo user, no authentication — do not expose the API

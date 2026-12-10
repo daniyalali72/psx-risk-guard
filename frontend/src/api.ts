@@ -239,6 +239,104 @@ export interface AnomalySymbolResult {
   disclaimer: string
 }
 
+// ---- Stage 9: portfolio stress testing (hypothetical scenarios, read-only) ----
+// Scenario losses are deterministic calculations under stated shock
+// assumptions — NOT predictions. Amounts are PKR; ratios are fractions.
+
+export interface StressScenario {
+  scenario_id: string
+  name: string
+  type: 'market' | 'sector' | 'stock' | 'combined' | 'historical_stock'
+  assumptions: string[]
+  parameters: {
+    market_shock: number
+    sector_shocks: Record<string, number>
+    stock_shocks: Record<string, number>
+  }
+}
+
+export interface StressHoldingImpact {
+  symbol: string
+  sector: string
+  quantity: number
+  last_close: number
+  value_before: number
+  value_after: number
+  loss: number
+  loss_fraction: number
+  weight_before: number
+  weight_after: number
+  shocks_applied: { market: number; sector: number; stock: number }
+}
+
+export interface StressSectorImpact {
+  sector: string
+  value_before: number
+  value_after: number
+  loss: number
+  contribution_fraction: number
+  exposure_before: number
+  exposure_after: number
+}
+
+export interface StressResult {
+  scenario_id: string
+  name: string
+  type: string
+  assumptions: string[]
+  portfolio_value_before: number
+  portfolio_value_after: number
+  loss: number
+  loss_fraction: number
+  cash: number
+  holdings: StressHoldingImpact[]
+  sectors: StressSectorImpact[]
+  exposures_after: {
+    stocks: Record<string, number>
+    sectors: Record<string, number>
+    cash: number
+  }
+  worst_holding: { symbol: string; sector: string; loss: number; loss_fraction: number } | null
+  largest_sector_contribution: {
+    sector: string
+    loss: number
+    contribution_fraction: number
+  } | null
+  metrics_not_recalculated: {
+    var_95: number | null
+    cvar_95: number | null
+    max_drawdown: number | null
+    note: string
+  }
+  calculated_at: string
+}
+
+export interface StressPortfolio {
+  portfolio_id: number
+  name: string
+  cash: number
+  total_value: number
+  cash_fraction: number
+  holdings: {
+    symbol: string
+    sector: string
+    quantity: number
+    last_close: number
+    value: number
+    weight: number
+  }[]
+  sector_allocation: Record<string, number>
+  historical_context: {
+    portfolio_max_drawdown: number
+    lookback: { window: string; start: string | null; end: string | null; observations: number }
+    per_stock_worst_drawdown: Record<
+      string,
+      { max_drawdown: number; peak_date: string | null; trough_date: string | null; observations: number } | null
+    >
+    note: string
+  }
+}
+
 export class ApiClientError extends Error {
   code: string
   constructor(message: string, code = 'network_error') {
@@ -302,6 +400,28 @@ export const api = {
   anomaliesForSymbol: (symbol: string, limit = 20) =>
     request<AnomalySymbolResult>(`/api/ml/anomalies/${symbol}?limit=${limit}`),
   verify: (decisionId: number) => request<VerifyResult>(`/api/trades/${decisionId}/verify`),
+  stressScenarios: () =>
+    request<{ portfolio_id: number; scenarios: StressScenario[]; note: string }>(
+      '/api/stress/scenarios',
+    ),
+  stressPortfolio: () => request<StressPortfolio>('/api/stress/portfolio'),
+  stressRun: (body: {
+    scenario_id?: string
+    type?: string
+    magnitude?: number
+    sector?: string
+    symbol?: string
+  }) => request<StressResult>('/api/stress/run', { method: 'POST', body: JSON.stringify(body) }),
+  stressCombined: (body: {
+    name?: string
+    market_shock?: number
+    sector_shocks?: Record<string, number>
+    stock_shocks?: Record<string, number>
+  }) =>
+    request<StressResult>('/api/stress/combined', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
 }
 
 // ---------- formatting (UI only; the API speaks fractions) ----------

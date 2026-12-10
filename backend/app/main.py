@@ -10,8 +10,9 @@ format (documented in :mod:`app.api.common` and the README):
 Validation errors add a ``details`` list inside the ``error`` object.
 The ML volatility endpoints arrived in Stage 7 and the ML anomaly
 endpoints in Stage 8 (both additive; neither influences trade
-decisions). The remaining later-stage endpoint (stress-test) is NOT
-implemented — it is left out entirely rather than stubbed.
+decisions). The stress-testing endpoints arrived in Stage 9
+(``/api/stress/...``): a deterministic, read-only scenario engine —
+also additive, and its results never influence trade decisions.
 
 Conventions (roadmap section 1): percentages in the API are fractions
 (0.30), not 30; VaR, CVaR and drawdown are reported as positive loss
@@ -25,7 +26,16 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import sessionmaker
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api import market, ml, ml_anomalies, policies, portfolio, risk, trades
+from app.api import (
+    market,
+    ml,
+    ml_anomalies,
+    policies,
+    portfolio,
+    risk,
+    stress_testing,
+    trades,
+)
 from app.api.common import ApiError
 from app.config import settings
 from app.db.session import SessionLocal, engine as default_engine
@@ -105,6 +115,7 @@ def create_app(db_engine=None) -> FastAPI:
     app.include_router(risk.router)
     app.include_router(policies.router)
     app.include_router(trades.router)
+    app.include_router(stress_testing.router)
 
     return app
 

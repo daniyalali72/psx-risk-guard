@@ -3,9 +3,8 @@
 Returns the Stage 3 full risk report for the demo portfolio. All
 metrics are computed from the stored data on every request — VaR,
 CVaR and drawdown are positive loss fractions (global rule 7), every
-ratio is a fraction (global rule 8). The Tier 2 stress-test endpoint
-is deliberately NOT implemented here (roadmap section 10 marks it
-Tier 2).
+ratio is a fraction (global rule 8). Stress testing lives in its own
+router (:mod:`app.api.stress_testing`, Stage 9), not here.
 """
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
