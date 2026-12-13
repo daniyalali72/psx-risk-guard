@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, pct, pkr, type AnomalySummary, type HistoryItem, type Policies, type RiskReport, type StressPortfolio, type StressResult, type StressScenario, type VolatilitySummary } from '../api'
+import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts'
+import { api, pct, pkr, type AnomalySummary, type GlobalExplanation, type HistoryItem, type LocalExplanation, type Policies, type RiskReport, type Stock, type StressPortfolio, type StressResult, type StressScenario, type VolatilitySummary } from '../api'
 import { DecisionBadge, Empty, ErrorBox, FractionBars, Loading, Section, Stat } from '../components'
 import PolicyEditor from './PolicyEditor'
 
@@ -214,6 +214,8 @@ export default function Dashboard() {
 
       <VolatilityForecastSection />
 
+      <ExplainableAiSection />
+
       <AnomalyDetectionSection />
 
       <StressTestingSection />
@@ -288,6 +290,323 @@ function VolatilityForecastSection() {
             Model: {summary.model_version} (XGBoost, trained on each symbol's stored history). Risk classes
             use heuristic bands — LOW below 20%, MEDIUM 20–35%, HIGH above 35% annualised volatility — and are
             not policy limits. {summary.disclaimer}
+          </p>
+        </>
+      )}
+    </Section>
+  )
+}
+
+// Stage 10 (additive): SHAP explanations of the Stage 7 volatility
+// forecasts. Fetches independently with its own loading/error state
+// — if SHAP is unavailable only this section shows a message.
+// SHAP values explain model behaviour, not causation, and never
+// influence trade decisions.
+const shapPts = (fraction: number): string =>
+  `${fraction >= 0 ? '+' : ''}${(fraction * 100).toFixed(2)} pts`
+
+function ExplainableAiSection() {
+  const [stocks, setStocks] = useState<Stock[]>([])
+  const [symbol, setSymbol] = useState<string>('')
+  const [horizon, setHorizon] = useState<number>(1)
+  const [local, setLocal] = useState<LocalExplanation | null>(null)
+  const [global, setGlobal] = useState<GlobalExplanation | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    api
+      .stocks()
+      .then((list) => {
+        setStocks(list)
+        // D4: OGDC by default when available, else the first symbol.
+        setSymbol((current) =>
+          current || (list.some((s) => s.symbol === 'OGDC') ? 'OGDC' : (list[0]?.symbol ?? '')),
+        )
+      })
+      .catch(() => setFailed('Could not load the stock list for explanations.'))
+  }, [])
+
+  useEffect(() => {
+    if (!symbol) return
+    let cancelled = false
+    setLoading(true)
+    setFailed(null)
+    Promise.all([
+      api.localExplanation(symbol, horizon),
+      api.globalExplanation(symbol, horizon),
+    ])
+      .then(([l, g]) => {
+        if (cancelled) return
+        setLocal(l)
+        setGlobal(g)
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setLocal(null)
+        setGlobal(null)
+        setFailed(
+          err instanceof Error
+            ? err.message
+            : 'Explanations are unavailable right now.',
+        )
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [symbol, horizon])
+
+  const localTop = local ? [...local.contributions].slice(0, 10).reverse() : []
+  const globalTop = global ? [...global.features].slice(0, 10).reverse() : []
+  const summaryData = global
+    ? global.summary_points.map((p) => ({
+        x: p.shap_value * 100,
+        y: global.features.find((f) => f.feature === p.feature)?.label ?? p.feature,
+        percentile: p.feature_percentile,
+        feature: p.feature,
+        date: p.date,
+      }))
+    : []
+  const summaryLabels = global
+    ? global.features.slice(0, 8).map((f) => f.label).reverse()
+    : []
+
+  return (
+    <Section title="Explainable AI — why the volatility model forecast this (Stage 10)">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <label className="text-sm text-neutral-300">
+          Stock{' '}
+          <select
+            className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-neutral-100"
+            value={symbol}
+            onChange={(e) => setSymbol(e.target.value)}
+          >
+            {stocks.map((s) => (
+              <option key={s.symbol} value={s.symbol}>
+                {s.symbol}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="flex gap-1">
+          {[
+            { days: 1, label: 'Next day (1d)' },
+            { days: 5, label: 'Next 5 days (5d)' },
+          ].map((h) => (
+            <button
+              key={h.days}
+              onClick={() => setHorizon(h.days)}
+              className={`rounded px-3 py-1 text-sm ${
+                horizon === h.days
+                  ? 'bg-sky-800 text-sky-100'
+                  : 'bg-neutral-800 text-neutral-300'
+              }`}
+            >
+              {h.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {failed ? (
+        <Empty>
+          Explanations unavailable: {failed} The rest of the dashboard is unaffected.
+        </Empty>
+      ) : loading || !local || !global ? (
+        <Loading label="Computing SHAP explanations…" />
+      ) : (
+        <>
+          <p className="text-sm text-neutral-300">
+            {local.symbol} {local.horizon_days === 1 ? 'next-day' : 'next-5-day'} forecast:{' '}
+            <strong className="text-neutral-100">{pct(local.predicted_volatility)}</strong>{' '}
+            annualised volatility (as of {local.as_of}, model {local.model_version}, base value{' '}
+            {pct(local.base_value)}).
+            {local.clipping_applied &&
+              ' Note: the raw model output was negative and Stage 7 floors the displayed forecast at zero; SHAP reconstructs the unclipped output.'}
+          </p>
+          <p className="mt-1 text-xs text-neutral-500">
+            Bars show how each input moved the model's forecast away from its base value, in
+            volatility percentage points. This explains the model, not what caused or will cause
+            market volatility.
+          </p>
+
+          <h3 className="mt-4 text-sm font-semibold text-neutral-200">
+            Top contributors to this forecast
+          </h3>
+          <div className="h-72 rounded-lg border border-neutral-800 bg-neutral-900 p-2">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={localTop} layout="vertical" margin={{ left: 40, right: 30 }}>
+                <CartesianGrid stroke="#262626" />
+                <XAxis
+                  type="number"
+                  tick={{ fill: '#a3a3a3', fontSize: 11 }}
+                  label={{ value: 'SHAP contribution (volatility pts)', fill: '#a3a3a3', fontSize: 11, position: 'insideBottom', offset: -2 }}
+                />
+                <YAxis type="category" dataKey="label" width={190} tick={{ fill: '#d4d4d4', fontSize: 11 }} />
+                <Tooltip
+                  formatter={(value, _name, item) => [
+                    shapPts(typeof value === 'number' ? value / 100 : 0),
+                    (item?.payload as { feature?: string })?.feature ?? 'SHAP',
+                  ]}
+                  contentStyle={{ backgroundColor: '#171717', border: '1px solid #404040', color: '#f5f5f5' }}
+                />
+                <Bar dataKey={(d: { shap_value: number }) => d.shap_value * 100}>
+                  {localTop.map((c) => (
+                    <Cell key={c.feature} fill={c.shap_value >= 0 ? '#f87171' : '#38bdf8'} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="mt-3 overflow-x-auto rounded-lg border border-neutral-800">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-neutral-800/60 text-xs uppercase text-neutral-400">
+                <tr>
+                  <th className="px-3 py-2">#</th>
+                  <th className="px-3 py-2">Feature</th>
+                  <th className="px-3 py-2">Value</th>
+                  <th className="px-3 py-2">SHAP contribution</th>
+                  <th className="px-3 py-2">Direction</th>
+                </tr>
+              </thead>
+              <tbody>
+                {local.contributions.map((c) => (
+                  <tr key={c.feature} className="border-t border-neutral-800">
+                    <td className="px-3 py-2 text-neutral-400">{c.rank}</td>
+                    <td className="px-3 py-2 text-neutral-200">
+                      {c.label}{' '}
+                      <span className="text-xs text-neutral-500">({c.feature})</span>
+                    </td>
+                    <td className="px-3 py-2 text-neutral-300">{c.feature_value.toFixed(4)}</td>
+                    <td className="px-3 py-2 text-neutral-300">{shapPts(c.shap_value)}</td>
+                    <td className="px-3 py-2 text-neutral-300">
+                      {c.direction === 'increases_forecast'
+                        ? 'Pushed forecast up'
+                        : c.direction === 'decreases_forecast'
+                          ? 'Pushed forecast down'
+                          : 'Negligible'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <h3 className="mt-5 text-sm font-semibold text-neutral-200">
+            Global feature importance ({global.sample.rows} test-split days,{' '}
+            {global.sample.start} to {global.sample.end})
+          </h3>
+          <p className="mt-1 text-xs text-neutral-500">
+            Mean absolute SHAP value on the chronological test split — days the production model
+            was not trained on. This describes model reliance on that sample, not causation.
+          </p>
+          <div className="h-72 rounded-lg border border-neutral-800 bg-neutral-900 p-2">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={globalTop} layout="vertical" margin={{ left: 40, right: 30 }}>
+                <CartesianGrid stroke="#262626" />
+                <XAxis
+                  type="number"
+                  tick={{ fill: '#a3a3a3', fontSize: 11 }}
+                  label={{ value: 'Mean |SHAP| (volatility pts)', fill: '#a3a3a3', fontSize: 11, position: 'insideBottom', offset: -2 }}
+                />
+                <YAxis type="category" dataKey="label" width={190} tick={{ fill: '#d4d4d4', fontSize: 11 }} />
+                <Tooltip
+                  formatter={(value, _name, item) => [
+                    `${typeof value === 'number' ? value.toFixed(2) : '—'} pts`,
+                    (item?.payload as { feature?: string })?.feature ?? 'Mean |SHAP|',
+                  ]}
+                  contentStyle={{ backgroundColor: '#171717', border: '1px solid #404040', color: '#f5f5f5' }}
+                />
+                <Bar dataKey={(d: { mean_absolute_shap: number }) => d.mean_absolute_shap * 100} fill="#a78bfa" />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          <h3 className="mt-5 text-sm font-semibold text-neutral-200">
+            Summary plot — top 8 features, one dot per sampled test day
+          </h3>
+          <p className="mt-1 text-xs text-neutral-500">
+            Each dot is one test-split day: its position is that feature's SHAP contribution for
+            that day; colour shows whether the feature value itself was low (blue) or high (red)
+            within the sample.
+          </p>
+          <div className="h-72 rounded-lg border border-neutral-800 bg-neutral-900 p-2">
+            <ResponsiveContainer width="100%" height="100%">
+              <ScatterChart margin={{ left: 40, right: 30, bottom: 10 }}>
+                <CartesianGrid stroke="#262626" />
+                <XAxis
+                  type="number"
+                  dataKey="x"
+                  tick={{ fill: '#a3a3a3', fontSize: 11 }}
+                  label={{ value: 'SHAP contribution (volatility pts)', fill: '#a3a3a3', fontSize: 11, position: 'insideBottom', offset: -2 }}
+                />
+                <YAxis
+                  type="category"
+                  dataKey="y"
+                  domain={summaryLabels}
+                  width={190}
+                  tick={{ fill: '#d4d4d4', fontSize: 11 }}
+                />
+                <ZAxis range={[14, 14]} />
+                <Tooltip
+                  formatter={(value, name) => [
+                    typeof value === 'number' ? value.toFixed(2) : String(value),
+                    name === 'x' ? 'SHAP (pts)' : 'Feature',
+                  ]}
+                  contentStyle={{ backgroundColor: '#171717', border: '1px solid #404040', color: '#f5f5f5' }}
+                />
+                <Scatter data={summaryData}>
+                  {summaryData.map((p, i) => (
+                    <Cell
+                      key={i}
+                      fill={`rgb(${Math.round(56 + p.percentile * 192)}, ${Math.round(120 - p.percentile * 50)}, ${Math.round(248 - p.percentile * 180)})`}
+                      fillOpacity={0.55}
+                    />
+                  ))}
+                </Scatter>
+              </ScatterChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="mt-3 overflow-x-auto rounded-lg border border-neutral-800">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-neutral-800/60 text-xs uppercase text-neutral-400">
+                <tr>
+                  <th className="px-3 py-2">#</th>
+                  <th className="px-3 py-2">Feature</th>
+                  <th className="px-3 py-2">Mean |SHAP|</th>
+                  <th className="px-3 py-2">Mean signed</th>
+                  <th className="px-3 py-2">Importance share</th>
+                  <th className="px-3 py-2">Days pushed up</th>
+                </tr>
+              </thead>
+              <tbody>
+                {global.features.map((f) => (
+                  <tr key={f.feature} className="border-t border-neutral-800">
+                    <td className="px-3 py-2 text-neutral-400">{f.rank}</td>
+                    <td className="px-3 py-2 text-neutral-200">
+                      {f.label}{' '}
+                      <span className="text-xs text-neutral-500">({f.feature})</span>
+                    </td>
+                    <td className="px-3 py-2 text-neutral-300">
+                      {(f.mean_absolute_shap * 100).toFixed(2)} pts
+                    </td>
+                    <td className="px-3 py-2 text-neutral-300">{shapPts(f.mean_signed_shap)}</td>
+                    <td className="px-3 py-2 text-neutral-300">{pct(f.importance_share, 1)}</td>
+                    <td className="px-3 py-2 text-neutral-300">{pct(f.positive_share, 0)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <p className="mt-2 text-xs text-neutral-500">
+            Method: Tree SHAP (path-dependent, raw output), SHAP {local.shap_version}, explanation{' '}
+            {local.explanation_version}. {local.interpretation} {local.disclaimer}
           </p>
         </>
       )}

@@ -13,6 +13,9 @@ endpoints in Stage 8 (both additive; neither influences trade
 decisions). The stress-testing endpoints arrived in Stage 9
 (``/api/stress/...``): a deterministic, read-only scenario engine —
 also additive, and its results never influence trade decisions.
+Stage 10 added SHAP explanation endpoints for the Stage 7 forecasts
+(``/api/ml/volatility/{symbol}/explanation[/global]``): additive,
+read-only, explaining model behaviour only — never trade decisions.
 
 Conventions (roadmap section 1): percentages in the API are fractions
 (0.30), not 30; VaR, CVaR and drawdown are reported as positive loss
@@ -30,6 +33,7 @@ from app.api import (
     market,
     ml,
     ml_anomalies,
+    ml_explainability,
     policies,
     portfolio,
     risk,
@@ -111,6 +115,7 @@ def create_app(db_engine=None) -> FastAPI:
     app.include_router(market.router)
     app.include_router(ml.router)
     app.include_router(ml_anomalies.router)
+    app.include_router(ml_explainability.router)
     app.include_router(portfolio.router)
     app.include_router(risk.router)
     app.include_router(policies.router)

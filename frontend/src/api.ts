@@ -337,6 +337,97 @@ export interface StressPortfolio {
   }
 }
 
+// ---- Stage 10: SHAP explainability (model behaviour, never causation) ----
+// SHAP values are annualised-volatility fractions: 0.01 = one volatility
+// percentage point. Positive pushed the model output above its base
+// value; negative pushed it below.
+
+export interface ShapContribution {
+  rank: number
+  feature: string
+  label: string
+  description: string
+  feature_value: number
+  shap_value: number
+  direction: 'increases_forecast' | 'decreases_forecast' | 'negligible'
+  share_of_absolute_contribution: number
+}
+
+export interface LocalExplanation {
+  symbol: string
+  horizon_days: number
+  as_of: string
+  model: string
+  model_version: string
+  explainer: string
+  explanation_version: string
+  shap_version: string
+  data_fingerprint: string
+  trained_on: {
+    production_fit_start: string
+    production_fit_end: string
+    production_fit_rows: number
+    dataset_rows: number
+  }
+  base_value: number
+  raw_model_output: number
+  predicted_volatility: number
+  clipping_applied: boolean
+  additivity_error: number
+  contributions: ShapContribution[]
+  interpretation: string
+  disclaimer: string
+}
+
+export interface GlobalFeatureImportance {
+  rank: number
+  feature: string
+  label: string
+  description: string
+  mean_absolute_shap: number
+  mean_signed_shap: number
+  median_absolute_shap: number
+  std_shap: number
+  min_shap: number
+  max_shap: number
+  positive_share: number
+  importance_share: number
+}
+
+export interface GlobalExplanation {
+  symbol: string
+  horizon_days: number
+  as_of: string
+  model: string
+  model_version: string
+  explainer: string
+  explanation_version: string
+  shap_version: string
+  data_fingerprint: string
+  trained_on: LocalExplanation['trained_on']
+  sample: {
+    kind: string
+    start: string
+    end: string
+    rows: number
+    excluded_from_production_training: boolean
+  }
+  base_value: number
+  mean_raw_model_output: number
+  max_additivity_error: number
+  features: GlobalFeatureImportance[]
+  summary_points: {
+    feature: string
+    date: string
+    shap_value: number
+    feature_value: number
+    feature_percentile: number
+  }[]
+  summary_points_sampled_from_rows: number
+  interpretation: string
+  disclaimer: string
+}
+
 export class ApiClientError extends Error {
   code: string
   constructor(message: string, code = 'network_error') {
@@ -399,6 +490,14 @@ export const api = {
     request<AnomalySummary>(`/api/ml/anomalies?recent_limit=${recentLimit}`),
   anomaliesForSymbol: (symbol: string, limit = 20) =>
     request<AnomalySymbolResult>(`/api/ml/anomalies/${symbol}?limit=${limit}`),
+  localExplanation: (symbol: string, horizonDays: number) =>
+    request<LocalExplanation>(
+      `/api/ml/volatility/${symbol}/explanation?horizon_days=${horizonDays}`,
+    ),
+  globalExplanation: (symbol: string, horizonDays: number) =>
+    request<GlobalExplanation>(
+      `/api/ml/volatility/${symbol}/explanation/global?horizon_days=${horizonDays}`,
+    ),
   verify: (decisionId: number) => request<VerifyResult>(`/api/trades/${decisionId}/verify`),
   stressScenarios: () =>
     request<{ portfolio_id: number; scenarios: StressScenario[]; note: string }>(

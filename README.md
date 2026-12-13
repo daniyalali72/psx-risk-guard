@@ -17,8 +17,11 @@ complete** — see `BUILD_REPORT_STAGE7.md` and
 `docs/STAGE7_EVALUATION.md`. **Stage 8 (Isolation Forest anomaly
 detection) complete** — see `BUILD_REPORT_STAGE8.md` and
 `docs/STAGE8_EVALUATION.md`. **Stage 9 (portfolio stress testing)
-complete** — see `BUILD_REPORT_STAGE9.md`. Stages 10–13 have not
-been built. Release history: `docs/RELEASE_HISTORY.md`.
+complete** — see `BUILD_REPORT_STAGE9.md`. **Stage 10 (SHAP
+explainable AI) implemented** — see `BUILD_REPORT_STAGE10.md`,
+`docs/STAGE10_METHODOLOGY.md` and `docs/STAGE10_EVALUATION.md`.
+Stages 11–13 have not been built. Release history:
+`docs/RELEASE_HISTORY.md`.
 
 **Scope (final, revised 2026-12-10):** there is **no blockchain** in
 this project — no Solidity, Hardhat, Ethers.js or smart contracts,
@@ -319,6 +322,31 @@ system and none is claimed.
 There is deliberately **no `/api/stress/history` endpoint**: stress
 runs are not persisted. Persisting them would need a schema change,
 and no requirement justifies one in this stage.
+
+### Explainable AI — SHAP (Stage 10)
+
+SHAP explanations of the Stage 7 XGBoost volatility forecasts
+(`shap==0.51.0`, TreeExplainer, path-dependent, raw output).
+SHAP values are annualised-volatility fractions (0.01 = one
+volatility percentage point) and explain **model behaviour, not
+causation**; they never influence trade decisions.
+
+- `GET /api/ml/volatility/{symbol}/explanation?horizon_days=1|5` —
+  local explanation of the latest forecast: base value, raw and
+  displayed (clipped) forecast, all 18 signed feature contributions
+  ranked by absolute value, additivity error, interpretation and
+  disclaimer.
+- `GET /api/ml/volatility/{symbol}/explanation/global?horizon_days=1|5`
+  — global importance over the chronological test split (mean
+  |SHAP| ranking, distribution statistics, summary-plot points),
+  with the sample dates/rows stated.
+
+Errors follow the standard shape: 404 `unknown_symbol`, 422
+`insufficient_history` / `validation_error`, 503
+`explanation_unavailable` (e.g. if Stage 7 fell back to the
+GradientBoosting model — only the XGBoost path is explained).
+Methodology: `docs/STAGE10_METHODOLOGY.md`; measured results:
+`docs/STAGE10_EVALUATION.md`.
 
 ## Known limitations (summary)
 

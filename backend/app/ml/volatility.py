@@ -30,7 +30,10 @@ falls back to scikit-learn's GradientBoostingRegressor and says so in
 every payload (``model`` field and a different ``model_version``) —
 the substitution is never silent.
 """
+import hashlib
 import threading
+from collections import OrderedDict
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -261,22 +264,66 @@ def _train_production(dataset: pd.DataFrame, horizon: int):
 
 
 # --- per-symbol forecast service with in-process cache ---------------
+#
+# Stage 10 (docs/STAGE10_PLAN.md §5.2) added a shared model bundle:
+# the fitted production models, dataset and latest feature row are
+# retained beside the forecast payload so the explainability module
+# explains the *same* fitted object that produced the displayed
+# forecast. This is a retention/caching change only — features,
+# targets, hyperparameters, training rows and forecast arithmetic
+# above are untouched, and ``get_forecast`` returns exactly the same
+# payload shape and values as before (proven by the Stage 10
+# pre/post-refactor snapshot diff).
 
-_cache: dict[str, tuple[tuple, dict]] = {}
-_cache_lock = threading.Lock()
+
+@dataclass
+class VolatilityModelBundle:
+    """Production models + exact inputs + forecast payload, one symbol.
+
+    ``production_models`` maps horizon (1/5) to the fitted estimator
+    that produced ``forecast_payload``'s forecast for that horizon.
+    ``latest_features`` is the one-row feature frame the production
+    models were applied to. ``dataset`` is the supervised dataset
+    (features + targets) the models were trained/evaluated on.
+    """
+
+    symbol: str
+    fingerprint: str
+    frame: pd.DataFrame
+    dataset: pd.DataFrame
+    latest_features: pd.DataFrame
+    production_models: dict
+    model_name: str
+    model_version: str
+    forecast_payload: dict
+    production_fit: dict = field(default_factory=dict)
 
 
-def _fingerprint(frame: pd.DataFrame) -> tuple:
-    if frame.empty:
-        return (0, None)
-    return (len(frame), str(frame["date"].iloc[-1]))
+def _fingerprint(frame: pd.DataFrame) -> str:
+    """Deterministic SHA-256 over ordered dates and OHLCV values.
+
+    Stronger than the original ``(len, last_date)`` key: a historical
+    price correction with unchanged row count/last date now also
+    invalidates the cache, so a forecast and its SHAP explanation can
+    never silently describe different data snapshots.
+    """
+    digest = hashlib.sha256()
+    digest.update(str(len(frame)).encode())
+    if not frame.empty:
+        digest.update("\n".join(str(d) for d in frame["date"]).encode())
+        for column in ("open", "high", "low", "close", "volume"):
+            values = frame[column].to_numpy(dtype="<f8")
+            digest.update(values.tobytes())
+    return digest.hexdigest()
 
 
-def forecast_for_frame(symbol: str, frame: pd.DataFrame) -> dict:
-    """Full Stage 7 forecast payload for one symbol from a price frame.
+def _build_bundle(symbol: str, frame: pd.DataFrame) -> VolatilityModelBundle:
+    """Train production models and assemble payload + bundle.
 
-    Raises :class:`InsufficientHistoryError` when the usable dataset
-    is below :data:`MIN_DATASET_ROWS`.
+    This is the original ``forecast_for_frame`` body verbatim, plus
+    retention of the production models/dataset/latest row. Raises
+    :class:`InsufficientHistoryError` when the usable dataset is
+    below :data:`MIN_DATASET_ROWS`.
     """
     dataset = features.build_dataset(frame)
     if len(dataset) < MIN_DATASET_ROWS:
@@ -288,14 +335,25 @@ def forecast_for_frame(symbol: str, frame: pd.DataFrame) -> dict:
         raise InsufficientHistoryError(symbol, len(dataset))
     historical_vol = float(latest_features[features.BASELINE_COLUMN].iloc[0])
 
+    train_idx, val_idx, _test_idx = evaluation.chronological_split(len(dataset))
+    fit_rows = len(train_idx) + len(val_idx)
+    production_fit = {
+        "start": str(dataset["date"].iloc[0]),
+        "end": str(dataset["date"].iloc[fit_rows - 1]),
+        "rows": int(fit_rows),
+        "dataset_rows": int(len(dataset)),
+    }
+
     forecasts = []
     evaluations = {}
+    production_models = {}
     model_version = None
     for horizon in HORIZONS:
         ev = evaluate_dataset(dataset, horizon, walk_forward=False)
         model_version = ev["model_version"]
         evaluations[str(horizon)] = ev
         production = _train_production(dataset, horizon)
+        production_models[horizon] = production
         predicted = float(_predict(production, latest_features[features.FEATURE_COLUMNS])[0])
         forecasts.append({
             "horizon_days": horizon,
@@ -304,7 +362,7 @@ def forecast_for_frame(symbol: str, frame: pd.DataFrame) -> dict:
             "risk_classification": classify_volatility(predicted),
         })
 
-    return {
+    payload = {
         "symbol": symbol,
         "historical_volatility": historical_vol,
         "historical_risk_classification": classify_volatility(historical_vol),
@@ -334,22 +392,81 @@ def forecast_for_frame(symbol: str, frame: pd.DataFrame) -> dict:
         },
         "disclaimer": DISCLAIMER,
     }
+    return VolatilityModelBundle(
+        symbol=symbol,
+        fingerprint=_fingerprint(frame),
+        frame=frame,
+        dataset=dataset,
+        latest_features=latest_features,
+        production_models=production_models,
+        model_name=evaluations["1"]["model"],
+        model_version=model_version,
+        forecast_payload=payload,
+        production_fit=production_fit,
+    )
+
+
+def forecast_for_frame(symbol: str, frame: pd.DataFrame) -> dict:
+    """Full Stage 7 forecast payload for one symbol from a price frame.
+
+    Raises :class:`InsufficientHistoryError` when the usable dataset
+    is below :data:`MIN_DATASET_ROWS`.
+    """
+    return _build_bundle(symbol, frame).forecast_payload
+
+
+_MAX_CACHED_BUNDLES = 32
+_bundle_cache: "OrderedDict[str, VolatilityModelBundle]" = OrderedDict()
+_cache_lock = threading.Lock()
+_symbol_locks: dict[str, threading.Lock] = {}
+
+
+def _symbol_lock(symbol: str) -> threading.Lock:
+    with _cache_lock:
+        lock = _symbol_locks.get(symbol)
+        if lock is None:
+            lock = threading.Lock()
+            _symbol_locks[symbol] = lock
+        return lock
+
+
+def get_model_bundle(session: Session, symbol: str) -> VolatilityModelBundle:
+    """Cached production-model bundle for a symbol in the DB.
+
+    The bundle's ``forecast_payload`` is exactly what
+    :func:`get_forecast` returns, and its ``production_models`` are
+    the fitted objects that produced that payload (Stage 10 explains
+    those objects). Double-checked per-symbol locking: concurrent
+    first requests for one symbol build once; unrelated symbols are
+    not serialised behind a global lock.
+    """
+    frame = load_price_frame(session, symbol)
+    fingerprint = _fingerprint(frame)
+    with _cache_lock:
+        cached = _bundle_cache.get(symbol)
+        if cached is not None and cached.fingerprint == fingerprint:
+            _bundle_cache.move_to_end(symbol)
+            return cached
+    with _symbol_lock(symbol):
+        with _cache_lock:
+            cached = _bundle_cache.get(symbol)
+            if cached is not None and cached.fingerprint == fingerprint:
+                _bundle_cache.move_to_end(symbol)
+                return cached
+        bundle = _build_bundle(symbol, frame)
+        with _cache_lock:
+            _bundle_cache[symbol] = bundle
+            _bundle_cache.move_to_end(symbol)
+            while len(_bundle_cache) > _MAX_CACHED_BUNDLES:
+                _bundle_cache.popitem(last=False)
+        return bundle
 
 
 def get_forecast(session: Session, symbol: str) -> dict:
     """Cached forecast for a symbol in the DB (see module docstring)."""
-    frame = load_price_frame(session, symbol)
-    fingerprint = _fingerprint(frame)
-    with _cache_lock:
-        cached = _cache.get(symbol)
-        if cached is not None and cached[0] == fingerprint:
-            return cached[1]
-    result = forecast_for_frame(symbol, frame)
-    with _cache_lock:
-        _cache[symbol] = (fingerprint, result)
-    return result
+    return get_model_bundle(session, symbol).forecast_payload
 
 
 def clear_cache() -> None:
     with _cache_lock:
-        _cache.clear()
+        _bundle_cache.clear()

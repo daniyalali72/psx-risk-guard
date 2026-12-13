@@ -539,3 +539,48 @@ results in `docs/STAGE7_EVALUATION.md`) adds these limitations:
   decline (validation rejects more), and combined shocks are
   multiplicative — so a combined scenario can never produce a
   decline above 100% or negative values, by construction.
+
+## Stage 10 — SHAP explainability limitations
+
+- **Model explanation, not market explanation.** SHAP allocates the
+  Stage 7 model's output among its inputs; it does not identify
+  real-world causes of volatility, and explanations never feed trade
+  approval/rejection.
+- **Correlated features.** Return lags, absolute return and rolling
+  means/volatilities overlap. Path-dependent Tree SHAP credit
+  depends on tree structure and training cover; a correlated feature
+  can receive little credit because another feature already splits
+  the data, not because it is economically irrelevant.
+- **Base-value and method dependence.** Contributions are relative
+  to the Tree SHAP base value under `tree_path_dependent` semantics;
+  a different explainer semantics (e.g. interventional with a
+  background sample) could allocate credit differently. The method
+  is named in every payload and never silently substituted.
+- **Global sample dependence.** Global importance describes the
+  chronological test split for that symbol/horizon (~366–369 rows).
+  Rankings differ by symbol, horizon and period; they are not
+  universal PSX feature importance.
+- **Production training window.** The explained model excludes the
+  test split and latest labelled rows by Stage 7 design; the latest
+  explained feature row is after the labelled dataset's final row.
+  Explanations describe that exact model, not one retrained on all
+  data.
+- **Forecast error remains.** Explaining a forecast does not make it
+  accurate; Stage 7 limitations still apply (noisy realised-vol
+  proxies, unadjusted corporate-action jumps, POL underperforming
+  its baseline). SHAP values carry no confidence interval and no
+  stability guarantee across retraining or data revisions.
+- **Clipping.** SHAP reconstructs the raw model output; the
+  displayed forecast is floored at zero. Any clipping is disclosed
+  (`clipping_applied`), never absorbed into SHAP values. (No
+  clipping occurred on the real data at Stage 10 evaluation.)
+- **Fallback model not explained.** If XGBoost is unavailable and
+  Stage 7 falls back to `gbr-vol-v1`, explanation endpoints return
+  503 `explanation_unavailable`; the forecast itself still works.
+- **In-process models/cache.** Restarting the backend clears model
+  bundles and explanation caches; first request retrains/recomputes
+  (~1.4 s median cold per symbol measured). No model artefact is
+  persisted. Global payloads are ~270 KB (summary-plot points).
+- **Dependency pin.** `shap==0.51.0` (preserves Python 3.11+
+  support; pulls numba/llvmlite). Explainer behaviour is verified
+  for this version only.

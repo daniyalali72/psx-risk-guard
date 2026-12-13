@@ -18,7 +18,8 @@ frontend production build succeeded at every stage from Stage 6 on.
 | 8 | Isolation Forest anomaly detection, `/api/ml/anomalies`, Dashboard section | 100 | `940d4aee933f5092ff031b3b191594c6ed2b61e9` |
 | 8.1 | Anomaly quality audit (analysis only — no code or model changes) | 100 | `bb6ce9d798fc6d8773e491b73f5dbad2634e884b` |
 | 8.2 | Category & explanation refinement (R1–R3 only; scores/flags/severities verified unchanged) | 108 | `c8048870cfeae42f12730f7745849e33782d6dd9` |
-| 9 | Portfolio stress testing: deterministic scenario engine (market/sector/stock/combined/historical), `/api/stress/...`, Dashboard section | 137 | *(this commit — see BUILD_REPORT_STAGE9.md)* |
+| 9 | Portfolio stress testing: deterministic scenario engine (market/sector/stock/combined/historical), `/api/stress/...`, Dashboard section | 137 | `8f5c5a091354395be14c0332b1bca8e445ade8ac` |
+| 10 | SHAP explainable AI for Stage 7 forecasts: local + global Tree SHAP explanations, `/api/ml/volatility/{symbol}/explanation[/global]`, Dashboard section | 154 | *(implemented locally; pending Danial's release approval — see BUILD_REPORT_STAGE10.md)* |
 
 Standing facts across all releases:
 
